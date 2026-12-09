@@ -736,6 +736,35 @@ class Esquema(Base):
         self.coletar()  # a coleta grava em coletas, com a coluna nova
         self.assertEqual(self.consulta("SELECT COUNT(*) FROM coletas")[0][0], 2)
 
+class Recalculo(Base):
+    def custo(self):
+        return self.consulta("SELECT custo FROM chamadas WHERE chave LIKE 'm1%'")[0][0]
+
+    def test_coleta_sem_novidade_nao_recalcula(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        with mock.patch.object(coletar, "custo_seguro", wraps=coletar.custo_seguro) as espiao:
+            self.coletar()
+        self.assertEqual(espiao.call_count, 0)
+
+    def test_preco_novo_recalcula_o_historico(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        antes = self.custo()
+        plugin = comum.precos(self.dados)["modelos"]["claude-opus-5-5"]
+        caro = [dict(v, input=v["input"] * 10, output=v["output"] * 10) for v in plugin]
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": caro}}), "utf-8")
+        self.coletar()
+        self.assertGreater(self.custo(), antes)
+
+    def test_chamada_relida_ganha_custo_novo(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(sai=200))])
+        self.coletar()
+        antes = self.custo()
+        self.escrever("p/s.jsonl", [resposta(1, uso(sai=200)), resposta(1, uso(sai=5000))])  # streaming terminou
+        self.coletar()
+        self.assertGreater(self.custo(), antes)
+
 POSIX = unittest.skipUnless(os.name == "posix", "permissão de arquivo só em Linux e macOS")
 
 

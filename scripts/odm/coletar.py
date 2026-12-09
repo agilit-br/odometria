@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS chamadas(
   chave TEXT PRIMARY KEY, ts TEXT, dia TEXT, sessao TEXT, cwd TEXT, modelo TEXT, origem TEXT,
   entrada INTEGER, saida INTEGER, cache_lido INTEGER, cache_5m INTEGER, cache_1h INTEGER,
   buscas INTEGER, velocidade TEXT, geo TEXT, skill TEXT, agente TEXT, plugin TEXT, mcp TEXT, custo REAL);
+CREATE INDEX IF NOT EXISTS chamadas_ts ON chamadas(ts);
+CREATE INDEX IF NOT EXISTS chamadas_sessao ON chamadas(sessao);
 CREATE TABLE IF NOT EXISTS sessoes(sessao TEXT PRIMARY KEY, titulo TEXT, clientes TEXT);
 CREATE TABLE IF NOT EXISTS custo_claude(sessao TEXT PRIMARY KEY, total_usd REAL, desconhecido INTEGER, modelos TEXT);
 CREATE TABLE IF NOT EXISTS coletas(ts TEXT, arquivos INTEGER, chamadas INTEGER, novas INTEGER,
@@ -35,6 +37,7 @@ COLS = ("chave ts dia sessao cwd modelo origem entrada saida cache_lido cache_5m
         "buscas velocidade geo skill agente plugin mcp").split()
 DA_PRIMEIRA = ("ts", "dia", "sessao", "cwd")  # vêm da cópia mais antiga; o resto, da de maior saída
 VERSAO_LEITOR = "1"  # mudar força a releitura de todos os arquivos
+VERSAO_CUSTO = "1"  # mudar a fórmula de custo() força o recálculo da base inteira
 
 
 def normalizar_modelo(m):
@@ -292,7 +295,7 @@ def sql_upsert():
         condicao = "excluded.ts < chamadas.ts" if c in DA_PRIMEIRA else "excluded.saida >= chamadas.saida"
         mudar.append(f"{c}=CASE WHEN {condicao} THEN excluded.{c} ELSE chamadas.{c} END")
     return (f"INSERT INTO chamadas({','.join(COLS)}) VALUES({','.join(':' + c for c in COLS)}) "
-            f"ON CONFLICT(chave) DO UPDATE SET {','.join(mudar)}")
+            f"ON CONFLICT(chave) DO UPDATE SET {','.join(mudar)},custo=NULL")  # relida: custo de novo
 
 
 def custo_seguro(precos, *args):
@@ -444,12 +447,16 @@ def _coletar(dados, projetos):
         else:
             db.execute("INSERT OR IGNORE INTO pastas VALUES(?,NULL)", (cwd,))
 
-    # custo recalculado em toda a base: mudar a tabela de preços corrige o histórico
+    # mudar a tabela de preços (ou a fórmula) recalcula a base inteira e corrige o histórico; sem mudança,
+    # só o que está sem custo: chamadas novas, relidas (o upsert zera o custo) ou sem preço conhecido
+    marca_precos = hashlib.sha256((VERSAO_CUSTO + json.dumps(precos, sort_keys=True, default=str)).encode()).hexdigest()
+    filtro = "" if meta(db, "marca_precos") != marca_precos else " WHERE custo IS NULL"
     linhas = db.execute("SELECT chave, modelo, dia, entrada, saida, cache_lido, cache_5m, cache_1h, "
-                        "buscas, velocidade, geo FROM chamadas").fetchall()
+                        "buscas, velocidade, geo FROM chamadas" + filtro).fetchall()
     db.executemany("UPDATE chamadas SET custo=? WHERE chave=?", [(custo_seguro(precos, *l[1:]), l[0]) for l in linhas])
+    meta(db, "marca_precos", marca_precos)
 
-    total = len(linhas)
+    total = db.execute("SELECT COUNT(*) FROM chamadas").fetchone()[0]
     sem_preco = db.execute("SELECT COUNT(*) FROM chamadas WHERE custo IS NULL").fetchone()[0]
     ruins, diverg = db.execute("SELECT COALESCE(SUM(ruins),0), COALESCE(SUM(divergencias),0) "
                               "FROM arquivos").fetchone()

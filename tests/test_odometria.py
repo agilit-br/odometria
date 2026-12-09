@@ -551,6 +551,73 @@ class Tema(Base):
         self.assertEqual(tema.carregar(self.dados / "tema.css")[0]["claro"]["texto"], tema.PADRAO["claro"]["texto"])
 
 
+class Diagnostico(Base):
+    def test_estado_de_cada_mes_e_a_prioridade(self):
+        hoje = __import__("datetime").date(2026, 12, 9)
+        e = painel.estados_dos_meses({"2026-09", "2026-10", "2026-11", "2026-12"}, "2026-10-05",
+                                     [["2026-09-20", "2026-10-02"]], hoje)
+        self.assertEqual({m: x["estado"] for m, x in e.items()},
+                         {"2026-09": "lacuna", "2026-10": "lacuna", "2026-11": "completo", "2026-12": "em_curso"})
+        e = painel.estados_dos_meses({"2026-09", "2026-10"}, "2026-10-05", [], hoje)
+        self.assertEqual(e["2026-10"], {"estado": "pode_faltar", "desde": "2026-10-05"})
+        self.assertEqual(e["2026-12"], {"estado": "em_curso"})  # o mês atual aparece mesmo sem dado
+
+    def test_painel_traz_meses_e_diagnostico(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        d = painel.montar(self.dados)
+        atual = __import__("datetime").date.today().isoformat()[:7]
+        self.assertEqual(d["meses"][atual]["estado"], "em_curso")
+        g = d["diagnostico"]
+        self.assertEqual(len(g["coletas"]), 1)
+        self.assertTrue(g["primeira_coleta"])
+        self.assertEqual(g["retencao"], 30)
+        self.assertTrue(g["cotacao"]["desligada"])  # ODOMETRIA_SEM_REDE está ligada nos testes
+
+    def test_config_ilegivel_aparece_como_cotacao_desligada(self):
+        os.environ.pop("ODOMETRIA_SEM_REDE", None)
+        (self.dados / "config.json").write_text('{"cotacao": true,,}', "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        self.assertTrue(painel.montar(self.dados)["diagnostico"]["cotacao"]["desligada"])
+
+    def test_demonstracao_mostra_os_quatro_estados_sem_caminho_da_maquina(self):
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):
+            html = demo.gerar(self.tmp / "demo.html").read_text("utf-8")
+        d = json.loads(re.search(r"const D = (\{.*?\});\n", html, re.S).group(1))
+        self.assertEqual({x["estado"] for x in d["meses"].values()}, {"pode_faltar", "lacuna", "completo", "em_curso"})
+        self.assertEqual(d["diagnostico"]["dados"], "~/.odometria")
+        self.assertNotIn(str(self.tmp.name), html)
+        self.assertEqual(json.loads(d["coleta"]["alertas"]), [])
+
+    def test_precos_do_usuario_se_juntam_aos_do_plugin(self):
+        nova = {"desde": "2026-12-05", "input": 100, "output": 100, "cw5": 100, "cw1h": 100, "read": 100}
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": [nova]}}), "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso(), ts="2026-12-01T10:00:00Z"),
+                                    resposta(2, uso(), ts="2026-12-06T10:00:00Z")])
+        self.coletar()
+        antes, depois = [r[0] for r in self.consulta("SELECT custo FROM chamadas ORDER BY ts")]
+        self.assertIsNotNone(antes)  # o histórico continua com o preço do plugin
+        self.assertAlmostEqual(depois, (100 + 200 + 1000 + 300) * 100 / 1e6)
+        self.assertGreater(depois, antes)
+
+    def test_vigencia_do_usuario_na_mesma_data_vence(self):
+        plugin = comum.precos(self.dados)["modelos"]["claude-opus-5-5"]
+        igual = dict(plugin[0], input=plugin[0]["input"] + 1)
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": [igual]}}), "utf-8")
+        juntas = comum.precos(self.dados)["modelos"]["claude-opus-5-5"]
+        self.assertEqual(len(juntas), len(plugin))
+        self.assertEqual(juntas[0]["input"], plugin[0]["input"] + 1)
+
+    def test_config_liga_e_desliga_a_cotacao(self):
+        import subprocess
+        script = str(comum.SCRIPTS / "odometria.py")
+        for valor, esperado in (("nao", False), ("sim", True)):
+            r = subprocess.run([sys.executable, script, "config", "--cotacao", valor], capture_output=True, text=True,
+                               encoding="utf-8", env=dict(os.environ))
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIs(json.loads((self.dados / "config.json").read_text("utf-8"))["cotacao"], esperado)
+
 A = ":root{--fundo:#fffaf0;--texto:#101030}"
 B = ":root{--fundo:#f0f8ff;--texto:#102010}"
 

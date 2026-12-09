@@ -36,8 +36,8 @@ Abra uma sessão nova e peça:
 
 A coleta já começa na primeira sessão depois de instalar e roda em segundo plano, ao abrir e ao fechar.
 Se uma sessão terminar sem isso (queda, computador desligado), ela entra na próxima coleta, desde que a
-transcrição ainda exista. Se passar mais que o prazo de retenção sem nenhuma, o painel marca o período
-como incompleto.
+transcrição ainda exista. Se passar mais que o prazo de retenção sem nenhuma, o painel marca o mês com
+"(lacuna)".
 
 ## O que dá para fazer
 
@@ -50,6 +50,14 @@ como incompleto.
 
 O painel tem português e inglês, modo claro e escuro, filtro por mês e três frases no topo dizendo onde foi
 o consumo.
+
+Cada mês leva um rótulo quando não dá para garantir que está inteiro: "(em curso)" enquanto não termina,
+"(pode faltar)" se começa antes da sua 1.ª coleta (o Claude Code pode ter apagado transcrições antes disso) e
+"(lacuna)" se ficou sem coleta por mais tempo que a retenção. A aba **Diagnóstico** mostra o motivo de cada
+mês, as últimas coletas, a configuração e os ajustes possíveis, cada um com o pedido pronto para copiar e colar
+no Claude Code. A página não altera nada sozinha.
+
+![Aba Diagnóstico com dados simulados](docs/painel-diagnostico.png)
 
 ## Levar os dados para outra ferramenta
 
@@ -131,23 +139,25 @@ com defeito não para a coleta: o painel mostra o aviso e segue com o que der.
 | Chave | Para que serve |
 |---|---|
 | `plano` | mensalidade em US$ para o cartão "Contra a mensalidade". `null` em `mensalidade_usd` para API paga por uso. Pelo comando: `config --plano pro\|max5\|max20\|api` ou `--mensalidade N` |
-| `cotacao` | `false` desliga a busca da cotação; qualquer valor que não seja `true` também desliga |
+| `cotacao` | `false` desliga a busca da cotação; qualquer valor que não seja `true` também desliga. Pelo comando: `config --cotacao sim\|nao` |
 | `regras` | agrupamento próprio por pasta (expressão regular). A primeira regra que casar vence |
 | `inferir_cliente` | pastas onde cada subpasta é um cliente, para a regra com `"sub": "@inferir"` |
 
 O detalhe de `regras` e `inferir_cliente` está em
 [skills/painel/references/agrupamento.md](skills/painel/references/agrupamento.md).
 
-**`precos.json`** (opcional): vence a tabela do plugin só nos modelos que trouxer. Cada modelo tem uma lista de
+**`precos.json`** (opcional): acrescenta ou corrige preços da tabela do plugin. Cada modelo tem uma lista de
 vigências, em US$ por milhão de tokens: `input`, `output`, `read` (cache lido), `cw5` e `cw1h` (cache escrito
-de 5 min e de 1 h) e `desde` (AAAA-MM-DD). Entrada incompleta é ignorada com aviso.
+de 5 min e de 1 h) e `desde` (AAAA-MM-DD). As suas vigências se juntam às do plugin pela data `desde`; na
+mesma data, vale a sua. Para um preço que mudou, basta a vigência nova: o histórico anterior continua com o
+preço antigo. Entrada incompleta é ignorada com aviso. No exemplo, os valores são ilustrativos:
 
 ```json
 {
   "modelos": {
     "claude-sonnet-5-5": [
       {
-        "desde": "2000-01-01",
+        "desde": "2027-01-01",
         "input": 2,
         "cw5": 2.5,
         "cw1h": 4,
@@ -184,7 +194,8 @@ single-file dashboard: API-equivalent cost by project, model, session, subagent,
 the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
 Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
 BRL and peso views, which can be turned off. The dashboard has
-an English view. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
+an English view. A Diagnostics tab explains why a month may be partial (in progress, before the first collection, or a
+collection gap) and lists ready-to-paste adjustments. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
 
 ## Autoria
 

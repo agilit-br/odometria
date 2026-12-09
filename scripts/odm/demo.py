@@ -1,6 +1,7 @@
 """Modo demonstração: transcrições inventadas passam pelo mesmo coletor do uso real."""
 import datetime as dt
 import json
+import os
 import random
 import shutil
 import tempfile
@@ -64,6 +65,12 @@ def escrever(pasta, dias=45, semente=7):
         destino = pasta / nome / f"{sessao}.jsonl"
         destino.parent.mkdir(parents=True, exist_ok=True)
         destino.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in linhas), "utf-8")
+        # o arquivo tem a data da última chamada, como uma transcrição real (senão o alerta de coletor atrasado dispara)
+        fim = (quando + dt.timedelta(minutes=i)).timestamp()
+        os.utime(destino, (fim, fim))
+
+
+DIAS = 100
 
 
 def gerar(saida=None):
@@ -78,10 +85,16 @@ def gerar(saida=None):
         simulada = {m: {"valor": v, "data": dt.date.today().isoformat(), "fonte": "simulada"}
                     for m, v in (("BRL", 5.5), ("MXN", 19.5), ("ARS", 1600.0), ("CLP", 1000.0), ("COP", 3500.0))}
         (tmp / "dados" / "cotacoes.json").write_text(json.dumps({"moedas": simulada}), "utf-8")
-        escrever(tmp / "projetos")
+        escrever(tmp / "projetos", dias=DIAS)
         coletar.coletar(tmp / "dados", tmp / "projetos")
         db = coletar.abrir_base(tmp / "dados")
-        coletar.meta(db, "cobertura_desde", db.execute("SELECT MIN(dia) FROM chamadas").fetchone()[0])
+        # 100 dias cobrem ao menos 4 meses, e a aba Diagnóstico mostra os quatro estados: o 1.º mês começa antes
+        # da cobertura (pode faltar), uma lacuna cai 60 dias atrás, há um mês completo e o atual está em curso
+        inicio = dt.date.fromisoformat(db.execute("SELECT MIN(dia) FROM chamadas").fetchone()[0])
+        hoje = dt.date.today()
+        coletar.meta(db, "cobertura_desde", (inicio + dt.timedelta(days=3)).isoformat())
+        coletar.meta(db, "lacunas", json.dumps([[(hoje - dt.timedelta(days=62)).isoformat(),
+                                                  (hoje - dt.timedelta(days=58)).isoformat()]]))
         db.commit()
         db.close()
         return painel.gerar(tmp / "dados", saida, demo=True, arquivo_tema=dados_reais / "tema.css")

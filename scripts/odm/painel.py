@@ -166,6 +166,28 @@ def agrupador(db, cfg):
     return sessoes, projeto
 
 
+def estados_dos_meses(meses, cobertura, lacunas, hoje):
+    """Estado de cada mês e o dado do motivo. Prioridade: lacuna > pode faltar > em curso > completo.
+
+    - lacuna: ficou mais que a retenção sem coleta; o que rodou no intervalo pode ter sido apagado.
+    - pode_faltar: o mês começa antes de cobertura_desde (1.ª coleta menos a retenção conhecida).
+    - em_curso: o mês ainda não terminou.
+    """
+    atual = hoje.isoformat()[:7]
+    estados = {}
+    for mes in sorted(set(meses) | {atual}):
+        lacuna = next(([a, b] for a, b in lacunas if a[:7] <= mes <= b[:7]), None)
+        if lacuna:
+            estados[mes] = {"estado": "lacuna", "de": lacuna[0], "ate": lacuna[1]}
+        elif mes + "-01" < cobertura:
+            estados[mes] = {"estado": "pode_faltar", "desde": cobertura}
+        elif mes == atual:
+            estados[mes] = {"estado": "em_curso"}
+        else:
+            estados[mes] = {"estado": "completo"}
+    return estados
+
+
 def montar(dados):
     precos = comum.precos(dados)
     cfg = comum.configuracao(dados)
@@ -195,13 +217,22 @@ def montar(dados):
     lista.sort(key=lambda x: -x[4])
 
     colunas = [c[1] for c in db.execute("PRAGMA table_info(coletas)")]
-    ultima = db.execute("SELECT * FROM coletas ORDER BY ts DESC LIMIT 1").fetchone()
+    recentes = [dict(zip(colunas, r)) for r in db.execute("SELECT * FROM coletas ORDER BY ts DESC LIMIT 10")]
+    ultima = recentes[0] if recentes else None
+    hoje = dt.date.today()
+    cobertura = coletar.meta(db, "cobertura_desde") or hoje.isoformat()
+    lacunas = json.loads(coletar.meta(db, "lacunas") or "[]")
+    estado_cotacao = cotacao.ler(dados)
+    data_ou_nada = lambda v: v if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v) else None
+    # config.json ilegível: a busca não roda (odometria.cotar), então o diagnóstico também diz desligada
+    config_ilegivel = comum.ler_do_usuario(Path(dados) / "config.json")[1] is not None
     resultado = {
         "gerado": dt.datetime.now().isoformat(timespec="seconds"),
-        "coleta": dict(zip(colunas, ultima)) if ultima else None,
+        "coleta": ultima,
         "plano": cfg.get("plano"),
-        "cobertura": coletar.meta(db, "cobertura_desde") or dt.date.today().isoformat(),
-        "lacunas": json.loads(coletar.meta(db, "lacunas") or "[]"),
+        "cobertura": cobertura,
+        "lacunas": lacunas,
+        "meses": estados_dos_meses({k[0][:7] for k in linhas}, cobertura, lacunas, hoje),
         "precos_lidos": precos["lido_em"],
         "linhas": [list(k) + [v[0], round(v[1], 5)] + v[2:] for k, v in sorted(linhas.items())],
         "sessoes": lista,
@@ -209,6 +240,17 @@ def montar(dados):
         "conferencia": conferencia(db),
         "erros_config": cfg["erros"] + precos["erros"],
         "cotacoes": cotacao.para_painel(dados),
+        "diagnostico": {
+            "coletas": recentes,
+            "primeira_coleta": db.execute("SELECT MIN(ts) FROM coletas").fetchone()[0],
+            "dados": Path(dados).as_posix(),
+            "retencao": comum.retencao_dias(),
+            "erros_config": cfg["erros"],
+            "erros_precos": precos["erros"],
+            "cotacao": {"desligada": config_ilegivel or cotacao.desligada(cfg),
+                        "buscado_em": data_ou_nada(estado_cotacao.get("buscado_em")),
+                        "tentado_em": data_ou_nada(estado_cotacao.get("tentado_em"))},
+        },
     }
     db.close()
     return resultado
@@ -221,6 +263,9 @@ def gerar(dados=None, saida=None, demo=False, arquivo_tema=None):
     conteudo = montar(dados)
     conteudo["demo"] = demo
     conteudo["erros_tema"] = erros_tema
+    conteudo["tema_proprio"] = Path(arquivo_tema or dados / "tema.css").exists()
+    if demo:  # a demonstração não mostra caminho da máquina de quem a gerou
+        conteudo["diagnostico"]["dados"] = "~/.odometria"
     # "<" escapado: título de sessão não consegue fechar o <script>
     bruto = json.dumps(conteudo, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     modelo = (comum.SCRIPTS / "modelo.html").read_text("utf-8")

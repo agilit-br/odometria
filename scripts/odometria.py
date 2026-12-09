@@ -72,6 +72,8 @@ def configurar(a):
         cfg["plano"] = {"nome": nome, "mensalidade_usd": valor}
     if a.mensalidade is not None:
         cfg.setdefault("plano", {"nome": "personalizado"})["mensalidade_usd"] = a.mensalidade
+    if a.cotacao:
+        cfg["cotacao"] = a.cotacao == "sim"
     comum.gravar_atomico(dados / "config.json", json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(cfg, ensure_ascii=False))
 
@@ -153,9 +155,10 @@ def main():
     sub.add_parser("abrir", help="atualiza e abre o painel no navegador")
     d = sub.add_parser("demo", help="painel com dados inventados")
     d.add_argument("--sem-abrir", action="store_true")
-    c = sub.add_parser("config", help="grava o plano")
+    c = sub.add_parser("config", help="grava o plano e liga ou desliga a busca da cotação")
     c.add_argument("--plano", choices=[*comum.PLANOS, "api"])
     c.add_argument("--mensalidade", type=float)
+    c.add_argument("--cotacao", choices=["sim", "nao"], help="busca diária da cotação do dólar (a única rede)")
     sub.add_parser("estado", help="mostra onde estão os dados e a retenção atual")
     ex = sub.add_parser("exportar", help="uma linha por chamada, em CSV ou JSON")
     ex.add_argument("--formato", choices=["csv", "json"], default="csv")

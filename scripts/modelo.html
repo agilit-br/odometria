@@ -55,6 +55,16 @@ th,td{border-bottom:1px solid var(--linha);padding:5px 8px;text-align:right;whit
 th:first-child,td:first-child,td.t,th.t{text-align:left}
 td.t{white-space:normal}
 footer{margin-top:20px}
+.abas{display:flex;gap:4px;margin:12px 0 0;border-bottom:1px solid var(--linha)}
+.abas button{font:inherit;background:none;border:0;border-bottom:3px solid transparent;color:var(--fraco);padding:8px 14px;cursor:pointer;min-height:36px}
+.abas button[aria-selected="true"]{color:var(--texto);border-bottom-color:var(--opus);font-weight:600}
+.ponto{color:var(--aviso);margin-left:6px;font-size:12px}
+.ponto[hidden]{display:none}
+.ajuste{display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;border-bottom:1px solid var(--linha);padding:8px 0}
+.ajuste .oque{flex:1 1 320px;min-width:0}
+.ajuste code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--fundo);border:1px solid var(--linha);border-radius:6px;padding:6px 8px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
+.copiar{font:inherit;font-size:13px;padding:4px 10px;background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:6px;cursor:pointer;min-height:28px}
+h3{font-size:14px;margin:16px 0 4px}
 #dica{position:fixed;display:none;pointer-events:none;z-index:9;background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:8px 12px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:pre;max-width:90vw}
 </style>
 </head>
@@ -73,6 +83,10 @@ footer{margin-top:20px}
   </header>
   <div class="fraco" id="sub"></div>
   <div id="avisos"></div>
+  <nav class="abas" role="tablist">
+    <button type="button" role="tab" id="aba-btn-consumo" aria-controls="aba-consumo" data-i="abaConsumo"></button>
+    <button type="button" role="tab" id="aba-btn-diag" aria-controls="aba-diag"><span data-i="abaDiag"></span><span class="ponto" id="ponto" hidden>●</span></button>
+  </nav>
   <div class="filtro">
     <span class="par"><label for="mes" data-i="periodo"></label><select id="mes"></select></span>
     <button type="button" id="exportar" data-i="exportar"></button>
@@ -81,6 +95,7 @@ footer{margin-top:20px}
     <span class="cot" id="caixa-cot" hidden><span class="par"><label for="cotacao">1 US$ =</label><input id="cotacao" type="text" inputmode="decimal" autocomplete="off"></span><span class="fraco" id="origem-cot"></span><button type="button" class="ligacao" id="sugerida" data-i="usarSugerida"></button></span>
     <span class="par"><label for="idioma" data-i="idioma"></label><select id="idioma"><option value="pt">Português</option><option value="en">English</option></select></span>
   </div>
+  <div id="aba-consumo" role="tabpanel" aria-labelledby="aba-btn-consumo">
   <section class="cartao marcador">
     <div><div class="fraco" id="rotulo-total"></div><div class="rolos" id="rolos" role="img"></div><div class="fraco" id="faixa"></div></div>
     <div style="flex:1 1 380px"><h2 data-i="onde"></h2><ul class="frases" id="frases"></ul></div>
@@ -99,7 +114,14 @@ footer{margin-top:20px}
     <section class="cartao"><h2 data-i="porAgente"></h2><div id="agentes"></div></section>
   </div>
   <section class="cartao" style="margin-top:16px"><h2 data-i="sessoes"></h2><div class="rolagem" id="sessoes"></div></section>
+  </div>
+  <div id="aba-diag" role="tabpanel" aria-labelledby="aba-btn-diag" hidden>
+  <section class="cartao"><h2 data-i="tCobertura"></h2><div class="fraco" id="texto-cob"></div><div class="rolagem" id="tab-cob"></div></section>
+  <section class="cartao" style="margin-top:16px"><h2 data-i="tColetas"></h2><div class="fraco" data-i="notaColetas"></div><div class="rolagem" id="tab-coletas"></div></section>
+  <section class="cartao" style="margin-top:16px"><h2 data-i="tConfig"></h2><div class="rolagem" id="tab-config"></div>
+    <h2 style="margin-top:18px" data-i="tAjustes"></h2><div class="fraco" data-i="notaAjustes"></div><div id="ajustes"></div></section>
   <section class="cartao" style="margin-top:16px" id="bloco-conf"><h2 data-i="conferencia"></h2><div class="fraco" id="texto-conf"></div><div class="rolagem" id="tab-conf"></div></section>
+  </div>
   <footer class="fraco"><div id="nota-moeda"></div><div id="rodape"></div></footer>
 </main>
 <div id="dica" role="tooltip"></div>
@@ -111,14 +133,14 @@ const NOMES = {opus:"Opus",sonnet:"Sonnet",fable:"Fable",haiku:"Haiku"};
 
 const T = {
 pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",periodo:"Período",idioma:"Idioma",tudo:"Tudo",exportar:"Exportar CSV",ocultar:"ocultar nomes no CSV",
-  incompleto:" (incompleto)",total:"Equivalente em API no período",faixa:(a,b)=>`de ${a} a ${b}`,onde:"Onde foi o consumo",
+  rotuloMes:{em_curso:" (em curso)",pode_faltar:" (pode faltar)",lacuna:" (lacuna)"},total:"Equivalente em API no período",faixa:(a,b)=>`de ${a} a ${b}`,onde:"Onde foi o consumo",
   porDia:"Equivalente em API por dia",verTabela:"Ver em tabela",porProjeto:"Por projeto",
   abrirArea:"Clique num projeto para abrir as pastas. * = parte ou todo o valor foi inferido pelos arquivos que a sessão tocou.",
   porModelo:"Por modelo",porOrigem:"Por origem",porSkill:"Por skill",notaSkill:"Só chamadas que o Claude Code atribuiu a uma skill.",
   porAgente:"Por subagente",sessoes:"Sessões mais pesadas",conferencia:"Conferência com o contador do Claude Code",
   dia:"Dia",tot:"Total",outros:"Outros",nada:"Nada no período.",mais:n=>`mais ${n}`,pct:"do período",chamadas:"chamadas",
   principal:"conversa principal",subagente:"subagente",advisor:"advisor","@sem":"(sem pasta)","@casa":"(pasta pessoal)","@temporario":"(temporário)",raiz:"(raiz)",
-  contra:"Contra a mensalidade",mesIncompleto:"MÊS INCOMPLETO · ",plano:(n,v)=>`plano ${n}, ${v}/mês`,
+  contra:"Contra a mensalidade",cartaoMes:{em_curso:"MÊS EM CURSO · ",pode_faltar:"PODE FALTAR DADO · ",lacuna:"MÊS COM LACUNA · "},plano:(n,v)=>`plano ${n}, ${v}/mês`,
   media:"Média por mês com dado",meses:n=>n===1?"1 mês":`${n} meses`,semPlano:"Plano não informado",comoPlano:"peça ao Claude: /odometria:painel",
   cache:"Entrada lida do cache",dosTokens:"dos tokens de entrada",nChamadas:"Chamadas de API",inclui:"inclui subagentes e advisor",
   porChamada:"Média por dia com uso",diasUso:n=>n===1?"1 dia":`${n} dias`,
@@ -140,16 +162,41 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   moeda:"Moeda",usarSugerida:"usar a sugerida",editada:"editada por você",digite:"digite a cotação",
   nomesMoeda:{USD:"dólar",BRL:"real",MXN:"peso mexicano",ARS:"peso argentino",CLP:"peso chileno",COP:"peso colombiano"},
   origem:s=>({ptax:`PTAX de ${dataLonga(s.data)}, Banco Central`,erapi:`ExchangeRate-API, ${dataLonga(s.data)}`}[s.fonte]||"cotação simulada"),
-  notaMoeda:"Preços oficiais em US$. A conversão usa uma cotação única, aplicada também aos meses anteriores.",fontePesos:" Cotação dos pesos: ExchangeRate-API (exchangerate-api.com)."},
+  notaMoeda:"Preços oficiais em US$. A conversão usa uma cotação única, aplicada também aos meses anteriores.",fontePesos:" Cotação dos pesos: ExchangeRate-API (exchangerate-api.com).",
+  abaConsumo:"Consumo",abaDiag:"Diagnóstico",tCobertura:"Cobertura por mês",
+  cobIntro:(p,r)=>`1.ª coleta: ${p}. O Claude Code guarda as transcrições por ${r} dias; o que ele apaga antes de uma coleta não entra no histórico.`,
+  mes:"Mês",estado:"Estado",motivo:"Motivo",nomeEstado:{completo:"completo",em_curso:"em curso",pode_faltar:"pode faltar dado",lacuna:"lacuna"},
+  motivoMes:{completo:()=>"O mês inteiro está depois do início do histórico, sem lacuna de coleta.",
+    em_curso:()=>"O mês ainda não terminou. Fica completo quando virar, se as coletas continuarem.",
+    pode_faltar:e=>`O histórico começa em ${dataLonga(e.desde)}. O que rodou antes disso pode ter sido apagado pelo Claude Code antes da 1.ª coleta e não volta.`,
+    lacuna:e=>`Entre ${dataLonga(e.de)} e ${dataLonga(e.ate)}, ficou mais tempo sem coleta do que o Claude Code guarda as transcrições: o que rodou nesse intervalo pode ter sido apagado.`},
+  tColetas:"Saúde das coletas",notaColetas:"As 10 últimas coletas. Divergência é uma mensagem em que o total do topo não bate com a soma das partes; o painel fica com o maior. Não é erro.",
+  quando:"Quando",arquivos:"Arquivos",novas:"Chamadas novas",ilegiveis:"Linhas ilegíveis",divergencias:"Divergências",semPrecoCol:"Sem preço",alertasCol:"Alertas",semColeta:"Nenhuma coleta ainda.",
+  tConfig:"Configuração",item:"Item",valor:"Valor",cfgPlano:"Plano",cfgDados:"Pasta de dados",cfgRetencao:"Retenção das transcrições",cfgPrecos:"Tabela de preços",cfgCotacao:"Busca da cotação",cfgTema:"Tema",
+  planoValor:(n,v)=>v?`${n}, ${v}/mês`:n,diasN:n=>`${n} dias`,precosValor:(d,n)=>`lida em ${d} (${n} dias)`,
+  cotDesligada:"desligada",cotBuscada:d=>`ligada; última busca em ${d}`,cotSemBusca:"ligada; ainda sem busca",cotFalhou:d=>` · a tentativa de ${d} falhou`,cotSimulada:"simulada (demonstração)",
+  temaPadrao:"padrão",temaSeu:"o seu (tema.css)",temaRecusadoCurto:"o seu foi recusado; vale o padrão",
+  tAjustes:"Ajustes",notaAjustes:"A página não altera nada. Copie o pedido e cole no Claude Code (ou o comando no terminal).",tSempre:"Sempre disponíveis",
+  nadaAjustar:"Nada a ajustar.",copiar:"Copiar",copiado:"Copiado",
+  ajSemPlano:"O plano não foi informado: o cartão “Contra a mensalidade” fica sem comparação.",
+  ajRetencao:n=>`O Claude Code apaga as transcrições depois de ${n} dias. Uma pausa maior que isso abre lacuna no histórico.`,
+  frRetencao:"Suba a retenção das transcrições da OdometrIA para 90 dias.",
+  ajVelha:"A última coleta tem mais de 3 dias.",ajPrecoVelho:n=>`A tabela de preços tem ${n} dias.`,
+  ajSemPreco:m=>`Modelo sem preço, fora do total: ${m}.`,frSemPreco:m=>`Acrescente ao precos.json da OdometrIA o preço do modelo ${m}, pela tabela oficial da Anthropic.`,
+  ajRuins:n=>`${n} linhas de transcrição não foram entendidas: o formato pode ter mudado.`,
+  frErro:e=>`Corrija este erro da OdometrIA: ${e}`,ajTema:"O seu tema foi recusado.",
+  ajCotDesl:"A busca da cotação está desligada: a troca de moeda pede a cotação digitada.",frCotLigar:"Ligue a busca da cotação da OdometrIA.",
+  opPlano:"Mudar o plano",frPlano:"Mude o plano da OdometrIA para Max 20x.",opCotDesl:"Desligar a busca da cotação",frCotDesl:"Desligue a busca da cotação da OdometrIA.",
+  opTema:"Usar as suas cores",opPadrao:"Voltar ao tema padrão",frPadrao:"/odometria:tema volte ao tema padrão",opGrupo:"Agrupar o painel por cliente",frGrupo:"Agrupe o painel da OdometrIA por cliente."},
 en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",periodo:"Period",idioma:"Language",tudo:"All time",exportar:"Export CSV",ocultar:"hide names in the CSV",
-  incompleto:" (partial)",total:"API-equivalent cost in the period",faixa:(a,b)=>`from ${a} to ${b}`,onde:"Where the usage went",
+  rotuloMes:{em_curso:" (in progress)",pode_faltar:" (may miss data)",lacuna:" (gap)"},total:"API-equivalent cost in the period",faixa:(a,b)=>`from ${a} to ${b}`,onde:"Where the usage went",
   porDia:"API-equivalent cost per day",verTabela:"View as table",porProjeto:"By project",
   abrirArea:"Click a project to see its folders. * = part or all of the value was inferred from the files the session touched.",
   porModelo:"By model",porOrigem:"By source",porSkill:"By skill",notaSkill:"Only calls Claude Code attributed to a skill.",
   porAgente:"By subagent",sessoes:"Heaviest sessions",conferencia:"Cross-check against the Claude Code counter",
   dia:"Day",tot:"Total",outros:"Other",nada:"Nothing in this period.",mais:n=>`${n} more`,pct:"of the period",chamadas:"calls",
   principal:"main conversation",subagente:"subagent",advisor:"advisor","@sem":"(no folder)","@casa":"(home folder)","@temporario":"(temporary)",raiz:"(root)",
-  contra:"Versus subscription",mesIncompleto:"PARTIAL MONTH · ",plano:(n,v)=>`${n} plan, ${v}/month`,
+  contra:"Versus subscription",cartaoMes:{em_curso:"MONTH IN PROGRESS · ",pode_faltar:"MAY MISS DATA · ",lacuna:"MONTH WITH A GAP · "},plano:(n,v)=>`${n} plan, ${v}/month`,
   media:"Average per month with data",meses:n=>n===1?"1 month":`${n} months`,semPlano:"Plan not set",comoPlano:"ask Claude: /odometria:painel",
   cache:"Input read from cache",dosTokens:"of input tokens",nChamadas:"API calls",inclui:"includes subagents and advisor",
   porChamada:"Average per day of use",diasUso:n=>n===1?"1 day":`${n} days`,
@@ -171,7 +218,32 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   moeda:"Currency",usarSugerida:"use the suggested rate",editada:"edited by you",digite:"type the rate",
   nomesMoeda:{USD:"dollar",BRL:"Brazilian real",MXN:"Mexican peso",ARS:"Argentine peso",CLP:"Chilean peso",COP:"Colombian peso"},
   origem:s=>({ptax:`PTAX of ${dataLonga(s.data)}, Banco Central do Brasil`,erapi:`ExchangeRate-API, ${dataLonga(s.data)}`}[s.fonte]||"simulated rate"),
-  notaMoeda:"Official prices are in US$. The conversion uses a single rate, also applied to earlier months.",fontePesos:" Peso rates: ExchangeRate-API (exchangerate-api.com)."}
+  notaMoeda:"Official prices are in US$. The conversion uses a single rate, also applied to earlier months.",fontePesos:" Peso rates: ExchangeRate-API (exchangerate-api.com).",
+  abaConsumo:"Usage",abaDiag:"Diagnostics",tCobertura:"Coverage by month",
+  cobIntro:(p,r)=>`First collection: ${p}. Claude Code keeps transcripts for ${r} days; whatever it deletes before a collection never reaches the history.`,
+  mes:"Month",estado:"Status",motivo:"Reason",nomeEstado:{completo:"complete",em_curso:"in progress",pode_faltar:"may miss data",lacuna:"gap"},
+  motivoMes:{completo:()=>"The whole month is after the start of the history, with no collection gap.",
+    em_curso:()=>"The month is not over yet. It becomes complete when it ends, as long as collections keep running.",
+    pode_faltar:e=>`The history starts on ${dataLonga(e.desde)}. Anything that ran before may have been deleted by Claude Code before the first collection, and it will not come back.`,
+    lacuna:e=>`Between ${dataLonga(e.de)} and ${dataLonga(e.ate)}, collections stopped for longer than Claude Code keeps transcripts: anything that ran in that span may have been deleted.`},
+  tColetas:"Collection health",notaColetas:"The last 10 collections. A mismatch is a message whose top-level total differs from the sum of its parts; the dashboard keeps the larger one. It is not an error.",
+  quando:"When",arquivos:"Files",novas:"New calls",ilegiveis:"Unreadable lines",divergencias:"Mismatches",semPrecoCol:"No price",alertasCol:"Alerts",semColeta:"No collection yet.",
+  tConfig:"Settings",item:"Item",valor:"Value",cfgPlano:"Plan",cfgDados:"Data folder",cfgRetencao:"Transcript retention",cfgPrecos:"Price table",cfgCotacao:"Exchange-rate fetch",cfgTema:"Theme",
+  planoValor:(n,v)=>v?`${n}, ${v}/month`:n,diasN:n=>`${n} days`,precosValor:(d,n)=>`read on ${d} (${n} days)`,
+  cotDesligada:"off",cotBuscada:d=>`on; last fetched on ${d}`,cotSemBusca:"on; not fetched yet",cotFalhou:d=>` · the attempt on ${d} failed`,cotSimulada:"simulated (demo)",
+  temaPadrao:"default",temaSeu:"yours (tema.css)",temaRecusadoCurto:"yours was rejected; default applies",
+  tAjustes:"Adjustments",notaAjustes:"This page changes nothing. Copy the request and paste it into Claude Code (or the command into a terminal).",tSempre:"Always available",
+  nadaAjustar:"Nothing to adjust.",copiar:"Copy",copiado:"Copied",
+  ajSemPlano:"The plan is not set: the “Versus subscription” card has nothing to compare.",
+  ajRetencao:n=>`Claude Code deletes transcripts after ${n} days. A longer pause opens a gap in the history.`,
+  frRetencao:"Raise the OdometrIA transcript retention to 90 days.",
+  ajVelha:"The last collection is more than 3 days old.",ajPrecoVelho:n=>`The price table is ${n} days old.`,
+  ajSemPreco:m=>`Model with no price, left out of the total: ${m}.`,frSemPreco:m=>`Add the price of model ${m} to the OdometrIA precos.json, from Anthropic's official price list.`,
+  ajRuins:n=>`${n} transcript lines were not understood: the format may have changed.`,
+  frErro:e=>`Fix this OdometrIA error: ${e}`,ajTema:"Your theme was rejected.",
+  ajCotDesl:"The exchange-rate fetch is off: switching currency asks you to type the rate.",frCotLigar:"Turn on the OdometrIA exchange-rate fetch.",
+  opPlano:"Change the plan",frPlano:"Change the OdometrIA plan to Max 20x.",opCotDesl:"Turn off the exchange-rate fetch",frCotDesl:"Turn off the OdometrIA exchange-rate fetch.",
+  opTema:"Use your own colors",opPadrao:"Back to the default theme",frPadrao:"/odometria:tema back to the default theme",opGrupo:"Group the dashboard by client",frGrupo:"Group the OdometrIA dashboard by client."}
 };
 
 const $ = id => document.getElementById(id);
@@ -209,7 +281,9 @@ const pct = (a,b) => Math.round(100*a/(b||1)) + "%";
 const nomeMes = m => new Date(m+"-15T12:00:00Z").toLocaleDateString(t.loc,{month:"short",year:"numeric",timeZone:"UTC"});
 const diaMes = d => new Date(d+"T12:00:00Z").toLocaleDateString(t.loc,{day:"2-digit",month:"2-digit",timeZone:"UTC"});
 const dataLonga = d => new Date(d+"T12:00:00Z").toLocaleDateString(t.loc,{timeZone:"UTC"});
-const parcial = m => m+"-01" < D.cobertura || m === D.gerado.slice(0,7) || D.lacunas.some(([a,b])=>a.slice(0,7)<=m && m<=b.slice(0,7));
+// o estado de cada mês vem calculado do Python (painel.estados_dos_meses); a página só mostra
+const estadoMes = m => (D.meses[m]||{estado:"completo"}).estado;
+const rotuloMes = m => t.rotuloMes[estadoMes(m)]||"";
 const area = a => a.startsWith("@") ? (t[a]||a) : a;
 const pasta = s => s || t.raiz;
 const caminho = (a,s) => s ? `${area(a)} › ${s}` : area(a);
@@ -349,13 +423,13 @@ function render(){
   const lido=soma(rows,r=>r.lido), ent=soma(rows,r=>r.ent+r.escr+r.lido);
   const ds=dias(rows), meses=new Set(rows.map(r=>r.dia.slice(0,7))).size, usados=new Set(rows.map(r=>r.dia)).size;
   const lista=sessoesDe(mes);
-  $("rotulo-total").textContent=t.total+(mes&&parcial(mes)?t.incompleto:"");
+  $("rotulo-total").textContent=t.total+(mes?rotuloMes(mes):"");
   rolos(total);
   $("faixa").textContent=ds.length?t.faixa(diaMes(ds[0]),diaMes(ds[ds.length-1])):"";
   frases(rows,total,lista);
   const pl=D.plano;
   let comparacao;
-  if(pl&&pl.mensalidade_usd) comparacao=mes?[t.contra,dec(total/pl.mensalidade_usd)+"×",(parcial(mes)?t.mesIncompleto:"")+t.plano(pl.nome,dinheiro(pl.mensalidade_usd))]:[t.media,dinheiro(total/(meses||1)),t.meses(meses)];
+  if(pl&&pl.mensalidade_usd) comparacao=mes?[t.contra,dec(total/pl.mensalidade_usd)+"×",(t.cartaoMes[estadoMes(mes)]||"")+t.plano(pl.nome,dinheiro(pl.mensalidade_usd))]:[t.media,dinheiro(total/(meses||1)),t.meses(meses)];
   else if(pl) comparacao=[t.media,dinheiro(total/(meses||1)),t.meses(meses)];
   else comparacao=[t.contra,"?",`${t.semPlano}: ${t.comoPlano}`];
   const cartoes=[comparacao,
@@ -376,6 +450,55 @@ function render(){
   tabela("sessoes",[t.sessao,t.projeto,t.equiv,t.nChamadas],lista.slice(0,20).map(x=>[`${x.titulo} (${x.id.slice(0,8)})`,caminho(x.a,x.s),dinheiro(x.usd),num(x.n)]),[0,1]);
 }
 
+const idade = d => Math.floor((Date.now()-new Date(d))/864e5);
+function copiar(texto,b){
+  const feito=()=>{b.textContent=t.copiado;setTimeout(()=>{b.textContent=t.copiar},1500)};
+  const reserva=()=>{const a=el("textarea");a.value=texto;a.style.position="fixed";a.style.opacity="0";document.body.append(a);a.select();try{if(document.execCommand("copy"))feito()}catch(e){}a.remove()};
+  if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(texto).then(feito,reserva);else reserva();
+}
+function ajuste(situacao,frase){
+  const d=el("div",{class:"ajuste"}), o=el("div",{class:"oque"}), b=el("button",{type:"button",class:"copiar"},t.copiar);
+  o.append(el("div",{},situacao),el("code",{},frase));b.onclick=()=>copiar(frase,b);d.append(o,b);return d;
+}
+const ATUALIZAR = "claude plugin marketplace update odometria && claude plugin update odometria@odometria";
+function diagnostico(){
+  const g=D.diagnostico, c=D.coleta, pl=D.plano;
+  $("texto-cob").textContent=t.cobIntro(g.primeira_coleta?dataLonga(g.primeira_coleta.slice(0,10)):"-",num(g.retencao));
+  tabela("tab-cob",[t.mes,t.estado,t.motivo],Object.keys(D.meses).sort().reverse().map(m=>{const e=D.meses[m];return [nomeMes(m),t.nomeEstado[e.estado],t.motivoMes[e.estado](e)]}),[0,1,2]);
+  const alertas=x=>{try{return JSON.parse(x||"[]").length}catch(e){return 0}};
+  if(g.coletas.length)tabela("tab-coletas",[t.quando,t.arquivos,t.novas,t.ilegiveis,t.divergencias,t.semPrecoCol,t.alertasCol],
+    g.coletas.map(k=>[k.ts.replace("T"," ").slice(0,16),num(k.arquivos),num(k.novas),num(k.linhas_ruins),num(k.divergencias),num(k.sem_preco),num(alertas(k.alertas))]),[0]);
+  else $("tab-coletas").replaceChildren(el("div",{class:"fraco"},t.semColeta));
+  const q=g.cotacao, falhou=q.tentado_em&&q.tentado_em.slice(0,10)!==q.buscado_em;
+  const cot=D.demo?t.cotSimulada:q.desligada?t.cotDesligada:(q.buscado_em?t.cotBuscada(dataLonga(q.buscado_em)):t.cotSemBusca)+(!q.desligada&&falhou?t.cotFalhou(dataLonga(q.tentado_em.slice(0,10))):"");
+  tabela("tab-config",[t.item,t.valor],[
+    [t.cfgPlano,pl?t.planoValor(pl.nome,pl.mensalidade_usd?dinheiro(pl.mensalidade_usd):""):t.semPlano],
+    [t.cfgDados,g.dados],[t.cfgRetencao,t.diasN(num(g.retencao))],
+    [t.cfgPrecos,t.precosValor(dataLonga(D.precos_lidos),num(idade(D.precos_lidos)))],
+    [t.cfgCotacao,cot],[t.cfgTema,D.erros_tema.length?t.temaRecusadoCurto:D.tema_proprio?t.temaSeu:t.temaPadrao]],[0,1]);
+  const problemas=[];
+  if(!pl)problemas.push([t.ajSemPlano,"/odometria:painel"]);
+  if(g.retencao<90)problemas.push([t.ajRetencao(num(g.retencao)),t.frRetencao]);
+  if(c&&!D.demo&&idade(c.ts)>3)problemas.push([t.ajVelha,"/odometria:painel"]);
+  if(idade(D.precos_lidos)>60)problemas.push([t.ajPrecoVelho(num(idade(D.precos_lidos))),ATUALIZAR]);
+  D.sem_preco.forEach(m=>problemas.push([t.ajSemPreco(m),t.frSemPreco(m)]));
+  if(c&&c.linhas_ruins)problemas.push([t.ajRuins(num(c.linhas_ruins)),ATUALIZAR]);
+  g.erros_config.concat(g.erros_precos).forEach(e=>problemas.push([e,t.frErro(e)]));
+  if(D.erros_tema.length)problemas.push([t.ajTema+" "+D.erros_tema.slice(0,3).join("; "),"/odometria:tema"]);
+  if(q.desligada&&!D.demo)problemas.push([t.ajCotDesl,t.frCotLigar]);
+  const sempre=[[t.opPlano,t.frPlano],[t.opTema,"/odometria:tema"],[t.opGrupo,t.frGrupo]];
+  if(!q.desligada)sempre.splice(1,0,[t.opCotDesl,t.frCotDesl]);
+  if(D.tema_proprio)sempre.push([t.opPadrao,t.frPadrao]);
+  $("ajustes").replaceChildren(...(problemas.length?problemas.map(([a,b])=>ajuste(a,b)):[el("div",{class:"fraco"},t.nadaAjustar)]),
+    el("h3",{},t.tSempre),...sempre.map(([a,b])=>ajuste(a,b)));
+  $("ponto").hidden=!(problemas.length||D.lacunas.length);
+}
+let aba = /diagnostico/.test(location.hash) || lembrado("odometria-aba")==="diag" ? "diag" : "consumo";
+function mostrarAba(){
+  for(const [k,b,p] of [["consumo","aba-btn-consumo","aba-consumo"],["diag","aba-btn-diag","aba-diag"]]){$(b).setAttribute("aria-selected",String(aba===k));$(p).hidden=aba!==k}
+}
+function trocarAba(k){aba=k;lembrar("odometria-aba",k);mostrarAba();if(k==="consumo")render()}
+
 function fixos(){
   t=T[lingua];
   document.documentElement.lang=t.loc;
@@ -385,7 +508,6 @@ function fixos(){
   $("sub").textContent=t.sub(dataLonga(D.precos_lidos), c?c.ts.replace("T"," ").slice(0,16):"-");
   $("avisos").replaceChildren();
   const avisar=x=>$("avisos").append(el("div",{class:"aviso"},"⚠ "+x));
-  const idade=d=>Math.floor((Date.now()-new Date(d))/864e5);
   if(c){
     if(!D.demo&&idade(c.ts)>3)avisar(t.velha);
     JSON.parse(c.alertas||"[]").forEach(a=>avisar(typeof a==="string"?a:(t[a.c]?t[a.c](a):a.c)));
@@ -404,8 +526,9 @@ function fixos(){
   mostrarCotacao();
   const sel=$("mes"), atual=sel.options.length?sel.value:null;
   const meses=[...new Set(L.map(r=>r.dia.slice(0,7)))].sort().reverse();
-  sel.replaceChildren(...meses.map(m=>el("option",{value:m},nomeMes(m)+(parcial(m)?t.incompleto:""))),el("option",{value:""},t.tudo));
+  sel.replaceChildren(...meses.map(m=>el("option",{value:m},nomeMes(m)+rotuloMes(m))),el("option",{value:""},t.tudo));
   if(atual!==null)sel.value=atual;
+  diagnostico();
 }
 
 $("idioma").value=lingua;
@@ -416,8 +539,11 @@ $("cotacao").oninput=()=>{const v=lerNumero($("cotacao").value);if(v>0){lembrar(
 $("cotacao").onchange=()=>{if(!(lerNumero($("cotacao").value)>0)){lembrar(chaveCot(moeda),null);$("cotacao").blur();trocarMoeda()}};
 $("sugerida").onclick=()=>{lembrar(chaveCot(moeda),null);trocarMoeda()};
 $("exportar").onclick=baixarCSV;
+$("aba-btn-consumo").onclick=()=>trocarAba("consumo");
+$("aba-btn-diag").onclick=()=>trocarAba("diag");
 let largura=innerWidth;addEventListener("resize",()=>{if(innerWidth!==largura){largura=innerWidth;render()}});
 fixos();
+mostrarAba();
 render();
 </script>
 </body>

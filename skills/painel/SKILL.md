@@ -52,3 +52,21 @@ Os preços oficiais são em US$; a exportação pelo comando continua em US$.
 
 Por padrão, o projeto é a raiz do repositório (ou a pasta) e o subprojeto é a primeira pasta abaixo. Se a
 pessoa quiser outro agrupamento, siga `references/agrupamento.md`.
+
+## Ajustes
+
+A aba **Diagnóstico** do painel sugere pedidos para a pessoa colar aqui. Cada um vira um comando:
+
+- "Mude o plano da OdometrIA para …": `config --plano pro|max5|max20|api`, ou `--mensalidade N` (em US$).
+- "Ligue (ou desligue) a busca da cotação da OdometrIA": `config --cotacao sim|nao`. Se a variável
+  `ODOMETRIA_SEM_REDE` estiver definida no ambiente, ela vence o `config.json`: diga isso à pessoa.
+- "Suba a retenção das transcrições da OdometrIA para N dias": diga que as conversas passam a ocupar disco por
+  mais tempo. O pedido com o número de dias já é o sim explícito. Rode `retencao --dias N`.
+- "Corrija este erro da OdometrIA: …": abra o arquivo citado na pasta de dados (veja `estado`), mostre o defeito
+  à pessoa e corrija preservando as outras chaves e regras.
+- "Acrescente ao precos.json da OdometrIA o preço do modelo …": confira o preço na página do campo `fonte` de
+  `${CLAUDE_PLUGIN_ROOT}/scripts/precos.json` e grave no `precos.json` da pasta de dados só a vigência nova. Ela
+  se junta às do plugin pela data `desde`.
+- "Agrupe o painel da OdometrIA por cliente": siga `references/agrupamento.md`.
+
+Depois de qualquer ajuste, rode `atualizar` e confira os avisos do painel.

@@ -92,7 +92,11 @@ ESCALARES = {"lido_em": lambda v: isinstance(v, str) and RE_DATA.match(v),
 
 
 def precos(dados):
-    """Tabela do plugin, com o precos.json do usuário por cima (pode trazer só os modelos que mudam)."""
+    """Tabela do plugin, com o precos.json do usuário por cima.
+
+    O usuário traz só os modelos e as vigências que mudam: as dele se juntam às do plugin pela data "desde", e na
+    mesma data vale a dele. Assim, acrescentar um preço novo não tira o custo do histórico daquele modelo.
+    """
     tabela = ler_json(SCRIPTS / "precos.json", None)
     meu, erro = ler_do_usuario(Path(dados) / "precos.json")
     tabela["erros"] = [erro] if erro else []
@@ -105,7 +109,9 @@ def precos(dados):
     modelos = meu.get("modelos")
     for nome, vigencias in (modelos if isinstance(modelos, dict) else {}).items():
         if isinstance(vigencias, list) and vigencias and all(map(_preco_ok, vigencias)):
-            tabela["modelos"][nome] = vigencias
+            juntas = {p["desde"]: p for p in tabela["modelos"].get(nome, [])}
+            juntas.update({p["desde"]: p for p in vigencias})
+            tabela["modelos"][nome] = sorted(juntas.values(), key=lambda p: p["desde"])
         else:
             tabela["erros"].append(f"precos.json: entrada incompleta para {nome}")
     return tabela

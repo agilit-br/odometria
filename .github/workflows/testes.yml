@@ -12,8 +12,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        python: ["3.9", "3.x"]
+        include:  # o 3.9 não existe para o ubuntu-latest (26.04): fica no 24.04
+          - { os: ubuntu-latest, python: "3.x" }
+          - { os: ubuntu-24.04, python: "3.9" }
+          - { os: windows-latest, python: "3.x" }
+          - { os: windows-latest, python: "3.9" }
     runs-on: ${{ matrix.os }}
     steps:
       # o repositório usa hashes SHA-256, e o actions/checkout não acha commits nesse formato;

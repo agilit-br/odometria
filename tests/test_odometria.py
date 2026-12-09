@@ -355,8 +355,30 @@ class Cotacao(Base):
         self.assertEqual(cotacao.situacao({}), "nao_perguntada")
 
     def test_quem_ja_tinha_plano_continua_buscando(self):
-        self.assertEqual(cotacao.situacao({"plano": "max5"}), "ligada")
-        self.assertEqual(cotacao.situacao({"plano": "max5", "cotacao": False}), "desligada")
+        pro = {"nome": "Pro", "mensalidade_usd": 20}
+        self.assertEqual(cotacao.situacao({"plano": pro}), "ligada")
+        self.assertEqual(cotacao.situacao({"plano": pro, "cotacao": False}), "desligada")
+
+    def test_plano_estranho_nao_liga_a_rede(self):
+        for plano in ("max5", {"mensalidade_usd": 20}, [1]):
+            self.assertEqual(cotacao.situacao({"plano": plano}), "nao_perguntada", repr(plano))
+        (self.dados / "config.json").write_text('{"plano": "max5"}', "utf-8")
+        os.environ["ODOMETRIA_DIR"] = str(self.dados)
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):
+            odometria.cotar()  # o gancho
+        self.assertFalse((self.dados / "cotacoes.json").exists())
+        self.assertTrue(painel.montar(self.dados)["diagnostico"]["cotacao"]["desligada"])
+
+    def test_plano_gravado_sozinho_deixa_a_busca_desligada(self):
+        import subprocess
+        r = subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "config", "--plano", "pro"],
+                           capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIs(json.loads((self.dados / "config.json").read_text("utf-8"))["cotacao"], False)
+        self.assertIn("config --cotacao sim", r.stderr)
+        r = subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "config", "--plano", "max5"],
+                           capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))
+        self.assertIs(json.loads((self.dados / "config.json").read_text("utf-8"))["cotacao"], False)  # mantém
         self.assertEqual(cotacao.situacao({"cotacao": True}), "ligada")
 
     def test_primeira_configuracao_grava_plano_e_cotacao_juntos(self):
@@ -746,6 +768,28 @@ class Esquema(Base):
         db = coletar.abrir_base(self.dados)
         self.assertEqual(coletar.meta(db, "instalacao_id"), primeiro)  # sorteado uma vez só
         db.close()
+
+    def test_quem_so_le_nao_espera_a_coleta(self):
+        import sqlite3, time
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        outra = sqlite3.connect(self.dados / "consumo.db")
+        outra.execute("BEGIN IMMEDIATE")  # como uma coleta longa segurando a escrita
+        outra.execute("UPDATE arquivos SET mtime=NULL")
+        try:
+            inicio = time.perf_counter()
+            painel.montar(self.dados)
+            self.assertLess(time.perf_counter() - inicio, 5)
+        finally:
+            outra.rollback(); outra.close()
+
+    def test_base_da_versao_1_ganha_os_indices(self):
+        db = coletar.abrir_base(self.dados)
+        db.execute("DROP INDEX chamadas_ts"); db.execute("PRAGMA user_version=1"); db.commit(); db.close()
+        db = coletar.abrir_base(self.dados)
+        indices = {r[1] for r in db.execute("PRAGMA index_list(chamadas)")}
+        db.close()
+        self.assertTrue({"chamadas_ts", "chamadas_sessao"} <= indices)
 
     def test_base_antiga_e_migrada_sem_perder_dado(self):
         import sqlite3

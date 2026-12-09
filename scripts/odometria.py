@@ -4,6 +4,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 import time
@@ -65,6 +66,7 @@ def configurar(a):
     cfg, erro = comum.ler_do_usuario(dados / "config.json")
     if erro:  # gravar por cima perderia as regras da pessoa
         sys.exit(f"Corrija o arquivo antes: {erro}")
+    nao_perguntada = cotacao.situacao(cfg) == "nao_perguntada"
     if a.plano == "api":
         cfg["plano"] = {"nome": "API", "mensalidade_usd": None}
     elif a.plano:
@@ -74,6 +76,9 @@ def configurar(a):
         cfg.setdefault("plano", {"nome": "personalizado"})["mensalidade_usd"] = a.mensalidade
     if a.cotacao:
         cfg["cotacao"] = a.cotacao == "sim"
+    elif nao_perguntada:  # plano gravado sem a resposta da cotação: a rede só liga com o sim da pessoa
+        cfg["cotacao"] = False
+        print("A busca da cotação ficou desligada. Para ligar: config --cotacao sim", file=sys.stderr)
     comum.gravar_atomico(dados / "config.json", json.dumps(cfg, ensure_ascii=False, indent=2) + "\n")
     print(json.dumps(cfg, ensure_ascii=False))
 
@@ -82,7 +87,10 @@ def instalacao(dados):
     """Identificador sorteado da base, para costurar dados no futuro; não sai do computador."""
     if not (dados / "consumo.db").exists():
         return None
-    db = coletar.abrir_base(dados)
+    try:
+        db = coletar.abrir_base(dados)
+    except sqlite3.Error:  # base travada por uma migração em curso: o estado sai mesmo assim
+        return None
     try:
         return coletar.meta(db, "instalacao_id")
     finally:

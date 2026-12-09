@@ -27,7 +27,8 @@ def situacao(cfg):
     pessoa responder no /odometria:painel; quem já tinha plano gravado antes da pergunta continua buscando."""
     if "cotacao" in cfg:  # só true liga: qualquer outro valor ("false", 0, "off") desliga
         return "ligada" if cfg["cotacao"] is True else "desligada"
-    return "nao_perguntada" if cfg.get("plano") is None else "ligada"
+    # mesma checagem do config: plano estranho não conta como resposta e não liga a rede
+    return "ligada" if comum.plano_valido(cfg.get("plano")) else "nao_perguntada"
 
 
 def desligada(cfg):

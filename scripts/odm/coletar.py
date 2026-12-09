@@ -22,8 +22,6 @@ CREATE TABLE IF NOT EXISTS chamadas(
   chave TEXT PRIMARY KEY, ts TEXT, dia TEXT, sessao TEXT, cwd TEXT, modelo TEXT, origem TEXT,
   entrada INTEGER, saida INTEGER, cache_lido INTEGER, cache_5m INTEGER, cache_1h INTEGER,
   buscas INTEGER, velocidade TEXT, geo TEXT, skill TEXT, agente TEXT, plugin TEXT, mcp TEXT, custo REAL);
-CREATE INDEX IF NOT EXISTS chamadas_ts ON chamadas(ts);
-CREATE INDEX IF NOT EXISTS chamadas_sessao ON chamadas(sessao);
 CREATE TABLE IF NOT EXISTS sessoes(sessao TEXT PRIMARY KEY, titulo TEXT, clientes TEXT);
 CREATE TABLE IF NOT EXISTS custo_claude(sessao TEXT PRIMARY KEY, total_usd REAL, desconhecido INTEGER, modelos TEXT);
 CREATE TABLE IF NOT EXISTS coletas(ts TEXT, arquivos INTEGER, chamadas INTEGER, novas INTEGER,
@@ -260,6 +258,7 @@ def _colunas(db, tabela):
 # Cada passo confere antes de mudar, porque o ESQUEMA de uma base nova já pode trazer a coluna.
 MIGRACOES = [
     lambda db: "alertas" in _colunas(db, "coletas") or db.execute("ALTER TABLE coletas ADD COLUMN alertas TEXT"),
+    lambda db: [db.execute(f"CREATE INDEX IF NOT EXISTS chamadas_{c} ON chamadas({c})") for c in ("ts", "sessao")],
 ]
 
 
@@ -269,15 +268,23 @@ def abrir_base(dados):
             comum.proteger(Path(dados) / nome)
     db = sqlite3.connect(Path(dados) / "consumo.db", timeout=30)
     db.execute("PRAGMA journal_mode=WAL")  # quem lê não espera quem está coletando
-    db.executescript(ESQUEMA)
-    db.execute("BEGIN IMMEDIATE")  # dois processos abrindo a base ao mesmo tempo não migram duas vezes
-    versao = db.execute("PRAGMA user_version").fetchone()[0]
-    for numero, migrar in enumerate(MIGRACOES[versao:], versao + 1):
-        migrar(db)
-        db.execute(f"PRAGMA user_version={numero}")
-    if meta(db, "instalacao_id") is None:  # sorteado, sem nada da máquina nem da pessoa; não sai da base
-        meta(db, "instalacao_id", uuid.uuid4().hex)
-    db.commit()
+
+    def pendente():
+        try:
+            return db.execute("PRAGMA user_version").fetchone()[0] < len(MIGRACOES) or meta(db, "instalacao_id") is None
+        except sqlite3.OperationalError:  # base nova, ainda sem as tabelas
+            return True
+
+    if pendente():  # só então pede a trava de escrita: quem só lê não espera uma coleta longa
+        db.executescript(ESQUEMA)
+        db.execute("BEGIN IMMEDIATE")  # dois processos abrindo a base ao mesmo tempo não migram duas vezes
+        versao = db.execute("PRAGMA user_version").fetchone()[0]
+        for numero, migrar in enumerate(MIGRACOES[versao:], versao + 1):
+            migrar(db)
+            db.execute(f"PRAGMA user_version={numero}")
+        if meta(db, "instalacao_id") is None:  # sorteado, sem nada da máquina nem da pessoa; não sai da base
+            meta(db, "instalacao_id", uuid.uuid4().hex)
+        db.commit()
     return db
 
 

@@ -69,13 +69,16 @@ def ler_do_usuario(caminho):
     return conteudo, None
 
 
+def plano_valido(plano):
+    return isinstance(plano, dict) and "nome" in plano and isinstance(plano.get("mensalidade_usd"), (int, float, type(None)))
+
+
 def configuracao(dados):
     """A chave "erros" lista o que foi ignorado."""
     cfg, erro = ler_do_usuario(Path(dados) / "config.json")
     cfg["erros"] = [erro] if erro else []
     plano = cfg.get("plano")
-    if plano is not None and not (isinstance(plano, dict) and "nome" in plano
-                                  and isinstance(plano.get("mensalidade_usd"), (int, float, type(None)))):
+    if plano is not None and not plano_valido(plano):
         cfg["erros"].append("config.json: a chave plano está incompleta")
         del cfg["plano"]
     if "cotacao" in cfg and not isinstance(cfg["cotacao"], bool):

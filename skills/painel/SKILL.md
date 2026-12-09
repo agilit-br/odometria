@@ -63,7 +63,9 @@ pessoa quiser outro agrupamento, siga `references/agrupamento.md`.
 
 A aba **Diagnóstico** do painel sugere pedidos para a pessoa colar aqui. Cada um vira um comando:
 
-- "Mude o plano da OdometrIA para …": `config --plano pro|max5|max20|api`, ou `--mensalidade N` (em US$).
+- "Mude o plano da OdometrIA para …": `config --plano pro|max5|max20|api`, ou `--mensalidade N` (em US$). Se o
+  `estado` mostrar `cotacao: nao_perguntada`, faça antes a pergunta da cotação do passo 2 e grave as duas juntas.
+  Sem `--cotacao`, o comando grava a busca como desligada.
 - "Ligue a busca da cotação da OdometrIA" ou "Desligue a busca da cotação da OdometrIA": `config --cotacao sim|nao`. Se a variável
   `ODOMETRIA_SEM_REDE` estiver definida no ambiente, ela vence o `config.json`: diga isso à pessoa.
 - "Suba a retenção das transcrições da OdometrIA para N dias": diga que as conversas passam a ocupar disco por

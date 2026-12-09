@@ -110,7 +110,8 @@ Limites que vale saber antes de confiar:
   PTAX do Banco Central (`olinda.bcb.gov.br`) e a ExchangeRate-API (`open.er-api.com`). Ela não envia nenhum
   dado de uso; como toda requisição, revela a esses dois serviços o seu endereço IP e o dia da busca.
   Numa instalação nova, a busca fica desligada até você responder: o `/odometria:painel` pergunta na primeira
-  vez, junto com o plano. Instalações que já tinham o plano gravado antes da versão 1.1.1 continuam buscando.
+  vez, junto com o plano. Instalações que já tinham um plano válido gravado antes da versão 1.1.1, sem a chave
+  `cotacao`, continuam buscando.
   Para desligar depois, use `config --cotacao nao`, ponha `"cotacao": false` no `config.json` ou defina
   `ODOMETRIA_SEM_REDE` com qualquer valor que não seja vazio nem `0` (por exemplo, `1`). O campo de cotação do
   painel continua aceitando o valor digitado.
@@ -147,7 +148,7 @@ com defeito não para a coleta: o painel mostra o aviso e segue com o que der.
 
 | Chave | Para que serve |
 |---|---|
-| `plano` | mensalidade em US$ para o cartão "Contra a mensalidade". `null` em `mensalidade_usd` para API paga por uso. Pelo comando: `config --plano pro\|max5\|max20\|api` ou `--mensalidade N` |
+| `plano` | mensalidade em US$ para o cartão "Contra a mensalidade". `null` em `mensalidade_usd` para API paga por uso. Pelo comando: `config --plano pro\|max5\|max20\|api` ou `--mensalidade N`; numa instalação nova, sem `--cotacao sim`, a busca da cotação fica desligada |
 | `cotacao` | `true` liga a busca da cotação; qualquer outro valor desliga. Sem a chave, a busca fica desligada enquanto o plano não estiver gravado. Pelo comando: `config --cotacao sim\|nao` |
 | `regras` | agrupamento próprio por pasta (expressão regular). A primeira regra que casar vence |
 | `inferir_cliente` | pastas onde cada subpasta é um cliente, para a regra com `"sub": "@inferir"` |

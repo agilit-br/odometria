@@ -54,8 +54,9 @@ o consumo.
 Cada mês leva um rótulo quando não dá para garantir que está inteiro: "(em curso)" enquanto não termina,
 "(pode faltar)" se começa antes da cobertura garantida e "(lacuna)" se ficou sem coleta por mais tempo que a
 retenção. A cobertura garantida começa no que vier primeiro: 30 dias antes da sua 1.ª coleta (ou o prazo de
-retenção, se for menor) ou o dia seguinte à transcrição mais antiga que ainda existia nela. O Claude Code apaga
-as transcrições por idade, então o que é mais novo que essa transcrição não foi apagado. Se você apagar
+retenção, se for menor) ou o dia seguinte à conversa principal mais antiga que ainda existia nela. O Claude
+Code apaga as conversas por idade, então o que é mais novo que essa conversa não foi apagado. Transcrições de
+subagente não entram nessa conta, porque podem continuar no disco depois do prazo. Se você apagar
 transcrições à mão, o painel não tem como saber.
 
 A aba **Diagnóstico** mostra o motivo de cada mês, as últimas coletas, a configuração e os ajustes possíveis,

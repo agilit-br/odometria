@@ -294,23 +294,33 @@ def registrar_lacuna(db, hoje, retencao):
         meta(db, "lacunas", json.dumps(lacunas))
 
 
-def estender_cobertura(db, mais_antiga):
-    """Uma vez por base: a limpeza do Claude Code apaga por idade do arquivo. Se uma transcrição com data M
-    sobreviveu até a coleta, nenhuma mais nova que M foi apagada; o dia de M pode ter perdido parte.
-    Bases antigas usam a menor data já registrada em `arquivos`."""
-    if meta(db, "cobertura_por_evidencia"):
+def principal(relativo):
+    """Conversa principal = `<projeto>/<sessao>.jsonl`. É o que a limpeza do Claude Code apaga por idade;
+    subagentes e workflows ficam em subpastas que ela não visita, então não provam nada."""
+    return len(Path(relativo).parts) == 2
+
+
+def estender_cobertura(db, projetos, mais_antiga):
+    """Uma vez por base: se uma conversa principal com data M sobreviveu até a coleta, nenhuma mais nova que M
+    foi apagada pela limpeza por idade; o dia de M pode ter perdido parte. A cobertura é o que vier primeiro
+    entre isso e a retenção antes da 1.ª coleta. Bases antigas usam também as datas já registradas em
+    `arquivos` e são recalculadas do zero (a versão anterior contava subagentes)."""
+    if meta(db, "cobertura_v2"):
         return
-    registrada = db.execute("SELECT MIN(mtime) FROM arquivos WHERE mtime IS NOT NULL").fetchone()[0]
-    candidatas = [x for x in (mais_antiga, registrada / 1e9 if registrada else None) if x]
+    raiz = projetos.as_posix().rstrip("/") + "/"
+    registradas = [m / 1e9 for c, m in db.execute("SELECT caminho, mtime FROM arquivos WHERE mtime IS NOT NULL")
+                   if c.startswith(raiz) and principal(c[len(raiz):])]
+    candidatas = [x for x in [mais_antiga, *registradas] if x]
+    primeira = db.execute("SELECT MIN(ts) FROM coletas").fetchone()[0]
+    inicio = dt.date.fromisoformat(primeira[:10]) if primeira else dt.date.today()
+    cobertura = inicio - dt.timedelta(days=min(comum.retencao_dias(), 30))
     if candidatas:
         try:
-            dia = dt.date.fromtimestamp(min(candidatas)) + dt.timedelta(days=1)
+            cobertura = min(cobertura, dt.date.fromtimestamp(min(candidatas)) + dt.timedelta(days=1))
         except (OverflowError, OSError, ValueError):
-            dia = None
-        atual = meta(db, "cobertura_desde")
-        if dia and (not atual or dia.isoformat() < atual):
-            meta(db, "cobertura_desde", dia.isoformat())
-    meta(db, "cobertura_por_evidencia", "1")
+            pass
+    meta(db, "cobertura_desde", cobertura.isoformat())
+    meta(db, "cobertura_v2", "1")
 
 
 def coletar(dados=None, projetos=None):
@@ -349,11 +359,12 @@ def _coletar(dados, projetos):
             st = arq.stat()
             arquivos += 1
             mais_nova = max(mais_nova or 0, st.st_mtime)
-            mais_antiga = min(mais_antiga or st.st_mtime, st.st_mtime)
+            partes = arq.relative_to(projetos).parts
+            if principal(arq.relative_to(projetos)):
+                mais_antiga = min(mais_antiga or st.st_mtime, st.st_mtime)
             caminho = arq.as_posix()
             if conhecidos.get(caminho) == (st.st_size, st.st_mtime_ns):
                 continue
-            partes = arq.relative_to(projetos).parts
             chamadas, titulos, custos, toques, resumo = ler_arquivo(
                 arq, inferencia, "subagents" in partes or "workflows" in partes)
         except Exception:  # arquivo ilegível fica de fora, sem parar as outras transcrições
@@ -387,7 +398,7 @@ def _coletar(dados, projetos):
             falhas += 1
         db.execute("RELEASE arquivo")
 
-    estender_cobertura(db, mais_antiga)
+    estender_cobertura(db, projetos, mais_antiga)
 
     # contagem por sessão = soma dos arquivos; o maior valor já visto fica, mesmo que o arquivo suma
     if sessoes_tocadas:

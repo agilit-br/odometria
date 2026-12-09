@@ -655,13 +655,34 @@ class Robustez(Base):
         os.utime(self.escrever("p/velho.jsonl", [resposta(1, uso())]), (velho, velho))
         self.coletar()
         db = coletar.abrir_base(self.dados)
-        db.execute("DELETE FROM meta WHERE chave='cobertura_por_evidencia'")
+        db.execute("DELETE FROM meta WHERE chave='cobertura_v2'")
         db.execute("UPDATE meta SET valor=? WHERE chave='cobertura_desde'", (dt.date.today().isoformat(),))
         db.commit(); db.close()
         (self.projetos / "p/velho.jsonl").unlink()  # já apagado pela limpeza: a tabela ainda guarda a data
         self.escrever("p/novo.jsonl", [resposta(2, uso())])
         self.coletar()
         self.assertEqual(self.cobertura(), (dt.date.fromtimestamp(velho) + dt.timedelta(days=1)).isoformat())
+
+    def test_subagente_antigo_nao_estende_a_cobertura(self):
+        import datetime as dt, time
+        velho = time.time() - 200 * 86400  # a limpeza não visita subagents/: sobreviver não prova nada
+        os.utime(self.escrever("p/s1/subagents/agent-a.jsonl", [resposta(1, uso())]), (velho, velho))
+        self.escrever("p/s1.jsonl", [resposta(2, uso())])
+        self.coletar()
+        self.assertEqual(self.cobertura(), (dt.date.today() - dt.timedelta(days=30)).isoformat())
+
+    def test_base_da_versao_anterior_avanca_a_cobertura(self):
+        import datetime as dt, time
+        velho = time.time() - 200 * 86400
+        os.utime(self.escrever("p/s1/subagents/agent-a.jsonl", [resposta(1, uso())]), (velho, velho))
+        self.escrever("p/s1.jsonl", [resposta(2, uso())])
+        self.coletar()
+        db = coletar.abrir_base(self.dados)  # como a v1.1 anterior deixava: cobertura recuada pelo subagente
+        db.execute("DELETE FROM meta WHERE chave='cobertura_v2'")
+        db.execute("UPDATE meta SET valor='2000-01-01' WHERE chave='cobertura_desde'")
+        db.commit(); db.close()
+        self.coletar()
+        self.assertEqual(self.cobertura(), (dt.date.today() - dt.timedelta(days=30)).isoformat())
 
     def test_fonte_hostil_nao_trava(self):
         import time

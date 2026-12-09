@@ -146,6 +146,8 @@ def trocar_tema(a):
 
 
 def main():
+    if os.name == "posix":
+        os.umask(0o077)  # base, log e painel novos só para o dono; vale também para o processo silencioso
     for saida in (sys.stdout, sys.stderr):
         if saida and hasattr(saida, "reconfigure"):
             saida.reconfigure(encoding="utf-8", errors="replace")

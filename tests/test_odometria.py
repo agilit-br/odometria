@@ -709,6 +709,54 @@ class Robustez(Base):
         db.commit(); db.close()
         self.assertIsNone(painel.montar(self.dados)["conferencia"])
 
+POSIX = unittest.skipUnless(os.name == "posix", "permissão de arquivo só em Linux e macOS")
+
+
+class Permissoes(Base):
+    @POSIX
+    def test_pasta_criada_pelo_plugin_fica_so_do_dono(self):
+        os.environ["ODOMETRIA_DIR"] = str(self.tmp / "nova" / "dados")
+        self.assertEqual(comum.pasta_dados().stat().st_mode & 0o777, 0o700)
+
+    @POSIX
+    def test_pasta_escolhida_pela_pessoa_nao_muda(self):
+        escolhida = self.tmp / "escolhida"
+        escolhida.mkdir(mode=0o755)
+        os.chmod(escolhida, 0o755)
+        os.environ["ODOMETRIA_DIR"] = str(escolhida)
+        comum.pasta_dados()
+        self.assertEqual(escolhida.stat().st_mode & 0o777, 0o755)
+
+    @POSIX
+    def test_base_e_log_ficam_so_do_dono(self):
+        for nome in ("consumo.db", "coleta.log"):
+            (self.dados / nome).touch()
+            os.chmod(self.dados / nome, 0o644)
+        coletar.abrir_base(self.dados).close()
+        for nome in ("consumo.db", "coleta.log"):
+            self.assertEqual((self.dados / nome).stat().st_mode & 0o777, 0o600, nome)
+
+    @POSIX
+    def test_gravacao_mantem_a_permissao_do_arquivo(self):
+        alvo = self.tmp / "settings.json"
+        alvo.write_text("{}", "utf-8")
+        os.chmod(alvo, 0o644)
+        comum.gravar_atomico(alvo, '{"a": 1}')
+        self.assertEqual(alvo.stat().st_mode & 0o777, 0o644)
+
+    def test_gravacao_mantem_o_link_simbolico(self):
+        real = self.tmp / "dotfiles" / "settings.json"
+        real.parent.mkdir()
+        real.write_text("{}", "utf-8")
+        link = self.tmp / "settings.json"
+        try:
+            link.symlink_to(real)
+        except (OSError, NotImplementedError):
+            self.skipTest("sem permissão para criar link simbólico")
+        comum.gravar_atomico(link, '{"a": 1}')
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(real.read_text("utf-8"), '{"a": 1}')
+
 A = ":root{--fundo:#fffaf0;--texto:#101030}"
 B = ":root{--fundo:#f0f8ff;--texto:#102010}"
 

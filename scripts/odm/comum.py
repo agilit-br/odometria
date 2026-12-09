@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 
@@ -11,8 +12,19 @@ PLANOS = {"pro": ("Pro", 20), "max5": ("Max 5x", 100), "max20": ("Max 20x", 200)
 
 def pasta_dados():
     p = Path(os.environ.get("ODOMETRIA_DIR") or Path.home() / ".odometria").expanduser().resolve()
-    p.mkdir(parents=True, exist_ok=True)
+    if not p.exists():  # só a pasta que o plugin cria fica restrita ao dono; a escolhida pela pessoa não muda
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.mkdir(mode=0o700, exist_ok=True)
     return p
+
+
+def proteger(caminho):
+    """Arquivo do plugin com dados de uso: só o dono lê (Linux e macOS; no Windows vale a permissão da pasta)."""
+    if os.name == "posix":
+        try:
+            os.chmod(caminho, 0o600)
+        except OSError:
+            pass
 
 
 def pasta_claude():
@@ -29,7 +41,12 @@ def ler_json(caminho, padrao):
 def gravar_atomico(caminho, conteudo):
     """Texto (UTF-8, LF) ou bytes; quem lê nunca vê o arquivo pela metade."""
     caminho = Path(caminho)
+    if caminho.is_symlink():  # grava no destino real: o link (dotfiles versionados) continua de pé
+        caminho = caminho.resolve()
+    modo = stat.S_IMODE(caminho.stat().st_mode) if caminho.exists() else None
     fd, tmp = tempfile.mkstemp(dir=caminho.parent, suffix=".tmp")
+    if modo is not None:
+        os.chmod(tmp, modo)  # mantém a permissão que o arquivo já tinha
     if isinstance(conteudo, bytes):
         with os.fdopen(fd, "wb") as f:
             f.write(conteudo)

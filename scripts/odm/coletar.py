@@ -249,6 +249,9 @@ def trava(dados, expira=900):
 
 
 def abrir_base(dados):
+    for nome in ("consumo.db", "consumo.db-wal", "consumo.db-shm", "coleta.log"):  # antes do WAL copiar a permissão
+        if (Path(dados) / nome).exists():
+            comum.proteger(Path(dados) / nome)
     db = sqlite3.connect(Path(dados) / "consumo.db", timeout=30)
     db.execute("PRAGMA journal_mode=WAL")  # quem lê não espera quem está coletando
     db.executescript(ESQUEMA)

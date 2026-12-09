@@ -15,6 +15,12 @@ GENERICAS = {"documents", "documentos", "desktop", "downloads", "users", "home",
              "repos", "code", "src", "workspace", "git", "github"}
 
 
+# Contrato com a página: cada linha de "linhas" tem estas colunas, nesta ordem. O modelo.html repete a lista
+# (const COLUNAS) e lê as linhas pelo nome; um teste confere que as duas são iguais.
+COLUNAS = ("dia", "area", "sub", "inf", "modelo", "fam", "origem", "skill", "agente",
+           "n", "usd", "ent", "sai", "lido", "escr")
+
+
 def classificador(regras, erros=None):
     compiladas = []
     for i, r in enumerate(regras, 1):

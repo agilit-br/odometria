@@ -133,7 +133,8 @@ h3{font-size:14px;margin:16px 0 4px}
 <div id="dica" role="tooltip"></div>
 <script>
 const D = /*DADOS*/null;
-const L = D.linhas.map(r => ({dia:r[0],area:r[1],sub:r[2],inf:r[3],modelo:r[4],fam:r[5],origem:r[6],skill:r[7],agente:r[8],n:r[9],usd:r[10],ent:r[11],sai:r[12],lido:r[13],escr:r[14]}));
+const COLUNAS = ["dia","area","sub","inf","modelo","fam","origem","skill","agente","n","usd","ent","sai","lido","escr"];  // = painel.COLUNAS
+const L = D.linhas.map(r => Object.fromEntries(COLUNAS.map((c, i) => [c, r[i]])));
 const FAMS = ["opus","sonnet","fable","haiku","outros"];
 const NOMES = {opus:"Opus",sonnet:"Sonnet",fable:"Fable",haiku:"Haiku"};
 

@@ -792,6 +792,88 @@ class Recalculo(Base):
         self.coletar()
         self.assertGreater(self.custo(), antes)
 
+def chaves_dos_textos(html):
+    """Caminhos das chaves de cada idioma no objeto T da página ({"pt": {"tAjustes", "rotuloMes.lacuna", ...}}).
+    Pula strings e templates (com ${...} dentro); chave = identificador logo depois de "{" ou "," seguido de ":"."""
+    i = html.index("const T = {") + len("const T = ")
+    caminho, ultima, chaves, pilha = [], None, {}, []  # pilha: modos ("{", "`", "${")
+    anterior = ""
+    while True:
+        c = html[i]
+        modo = pilha[-1] if pilha else None
+        if modo == "`":
+            if c == "\\":
+                i += 2; continue
+            if c == "`":
+                pilha.pop()
+            elif html.startswith("${", i):
+                pilha.append("${"); i += 2; continue
+            i += 1; continue
+        if c in "\"'":
+            fim = i + 1
+            while html[fim] != c:
+                fim += 2 if html[fim] == "\\" else 1
+            i = fim + 1; anterior = c; continue
+        if c == "`":
+            pilha.append("`"); i += 1; continue
+        if c == "{":
+            pilha.append("{"); caminho.append(ultima); ultima = None
+        elif c == "}":
+            if modo == "${":
+                pilha.pop(); i += 1; continue
+            pilha.pop(); caminho.pop()
+            if not pilha:
+                break
+        elif (c.isalpha() or c == "_") and anterior in "{," and modo == "{":
+            fim = i
+            while html[fim].isalnum() or html[fim] == "_":
+                fim += 1
+            resto = html[fim:].lstrip()
+            if resto.startswith(":"):
+                ultima = html[i:fim]
+                nomes = [x for x in caminho[1:] if x] + [ultima]
+                if len(nomes) >= 2:
+                    chaves.setdefault(nomes[0], set()).add(".".join(nomes[1:]))
+            i = fim; anterior = "a"; continue
+        if not c.isspace():
+            anterior = c
+        i += 1
+    return chaves
+
+
+class Contrato(Base):
+    def setUp(self):
+        super().setUp()
+        self.html = (comum.SCRIPTS / "modelo.html").read_text("utf-8")
+
+    def test_colunas_da_pagina_sao_as_do_python(self):
+        js = json.loads(re.search(r"const COLUNAS = (\[[^\]]*\]);", self.html).group(1))
+        self.assertEqual(tuple(js), painel.COLUNAS)
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        for linha in painel.montar(self.dados)["linhas"]:
+            self.assertEqual(len(linha), len(painel.COLUNAS))
+
+    def test_portugues_e_ingles_tem_as_mesmas_chaves(self):
+        chaves = chaves_dos_textos(self.html)
+        self.assertEqual(set(chaves), {"pt", "en"})
+        self.assertGreater(len(chaves["pt"]), 100)  # o leitor achou o objeto inteiro
+        self.assertEqual(chaves["pt"] - chaves["en"], set(), "falta em inglês")
+        self.assertEqual(chaves["en"] - chaves["pt"], set(), "falta em português")
+
+    def test_cada_pedido_da_aba_esta_na_skill(self):
+        pt = self.html[self.html.index("const T = {"):self.html.index("\nen:{")]
+        skill = (comum.SCRIPTS.parent / "skills" / "painel" / "SKILL.md").read_text("utf-8")
+        frases = re.findall(r"\bfr[A-Z]\w*:(?:\w+=>)?[\"`]([^\"`]*)", pt)
+        self.assertGreaterEqual(len(frases), 7)
+        for frase in frases:
+            if frase.startswith("/odometria:"):  # pedido que é outra skill do plugin
+                nome = frase.split()[0].split(":")[1]
+                self.assertTrue((comum.SCRIPTS.parent / "skills" / nome / "SKILL.md").exists(), frase)
+                continue
+            fixo = re.split(r"\$\{|…|\d", frase)[0].strip().rstrip(".:").strip()
+            self.assertIn(fixo, skill, frase)
+
 POSIX = unittest.skipUnless(os.name == "posix", "permissão de arquivo só em Linux e macOS")
 
 

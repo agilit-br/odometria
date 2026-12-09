@@ -1,6 +1,6 @@
 {
   "name": "odometria",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Histórico durável de uso e custo equivalente do Claude Code, em um painel local. Local usage history and API-equivalent cost dashboard for Claude Code.",
   "author": {
     "name": "Jonas R. Pacheco (AGILIT)",

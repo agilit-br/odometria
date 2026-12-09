@@ -18,10 +18,11 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
    escrita desta conversa, guarde o tema de agora em `tema.anterior.css`:
    - Se `tema.anterior.css` ainda não existe: copie o `tema.css` para ele. Se não havia `tema.css`, crie o
      `tema.anterior.css` vazio (vazio quer dizer "tema padrão").
-   - Se `tema.anterior.css` já existe, uma conversa anterior parou antes de a pessoa aprovar ou desistir, e o
-     `tema.css` pode ser um rascunho. Não escreva por cima de nenhum dos dois. Conte isso à pessoa, mostre as
-     cores principais de cada um (backup vazio = tema padrão) e pergunte qual é o tema dela. Se for o do
-     `tema.css`, copie-o para o `tema.anterior.css`. Se for o do backup, deixe o backup como está.
+   - Se `tema.anterior.css` já existe, uma conversa anterior pode ter parado antes de a pessoa aprovar ou
+     desistir, e o `tema.css` pode ser um rascunho. Não escreva por cima de nenhum dos dois. Conte isso à
+     pessoa, mostre as cores principais de cada um (backup vazio ou `tema.css` ausente = tema padrão) e
+     pergunte qual é o tema dela. Depois, deixe o `tema.anterior.css` igual ao que ela escolheu: cópia do
+     `tema.css`, o backup como está, ou vazio se ela escolheu o padrão.
 
    Nas rodadas de ajuste, não mexa no backup. Escreva o `tema.css` só com estes dois blocos e estas variáveis, todas as cores em `#rrggbb`:
 
@@ -50,4 +51,4 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
      para `tema.css`. Backup vazio: apague o `tema.css`. Nos dois casos, apague o backup e rode `atualizar`.
    - Se pedir ajuste: volte ao passo 2, sem mexer no backup.
 
-Para voltar ao padrão, apague o `tema.css` (confirme antes) e rode `atualizar`.
+Para voltar ao padrão, confirme antes, apague o `tema.css` e o `tema.anterior.css` e rode `atualizar`.

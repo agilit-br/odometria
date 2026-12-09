@@ -16,7 +16,14 @@ jobs:
         python: ["3.9", "3.x"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      # o repositório usa hashes SHA-256, e o actions/checkout não acha commits nesse formato;
+      # o git clone detecta o formato sozinho (repositório público, sem token)
+      - name: clone
+        shell: bash
+        run: |
+          git clone --no-checkout "https://github.com/${{ github.repository }}" .
+          git fetch --depth 1 origin "${{ github.ref }}"
+          git checkout --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}

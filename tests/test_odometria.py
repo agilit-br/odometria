@@ -551,5 +551,98 @@ class Tema(Base):
         self.assertEqual(tema.carregar(self.dados / "tema.css")[0]["claro"]["texto"], tema.PADRAO["claro"]["texto"])
 
 
+A = ":root{--fundo:#fffaf0;--texto:#101030}"
+B = ":root{--fundo:#f0f8ff;--texto:#102010}"
+
+
+class TrocaDeTema(Base):
+    def tema(self, css=None):
+        p = self.dados / "tema.css"
+        if css is None:
+            return p.read_text("utf-8") if p.exists() else None
+        p.write_text(css, "utf-8")
+
+    def backup(self):
+        p = self.dados / "tema.anterior.css"
+        return p.read_text("utf-8") if p.exists() else None
+
+    def test_desistir_volta_o_tema_de_antes(self):
+        self.tema(A)
+        self.assertEqual(tema.guardar(self.dados)[0], 0)
+        self.tema(B)
+        self.assertEqual(tema.desistir(self.dados)[0], 0)
+        self.assertEqual((self.tema(), self.backup()), (A, None))
+
+    def test_desistir_sem_tema_antes_volta_ao_padrao(self):
+        tema.guardar(self.dados)
+        self.assertEqual(self.backup(), "")
+        self.tema(B)
+        tema.desistir(self.dados)
+        self.assertEqual((self.tema(), self.backup()), (None, None))
+
+    def test_aprovar_mantem_o_novo_e_apaga_o_guardado(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        self.tema(B)
+        self.assertEqual(tema.aprovar(self.dados)[0], 0)
+        self.assertEqual((self.tema(), self.backup()), (B, None))
+
+    def test_aprovar_recusa_tema_ilegivel(self):
+        tema.guardar(self.dados)
+        self.tema(":root{--texto:#eeeeee}")
+        self.assertEqual(tema.aprovar(self.dados)[0], 1)
+        self.assertEqual(self.backup(), "")
+
+    def test_conversa_que_caiu_nao_perde_nada_sem_perguntar(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        self.tema(B)  # a conversa cai aqui, sem aprovar nem desistir
+        codigo, msg = tema.guardar(self.dados)
+        self.assertEqual(codigo, 2)
+        self.assertIn("PENDENTE", msg)
+        self.assertIn("#f0f8ff", msg)
+        self.assertIn("#fffaf0", msg)
+        self.assertEqual((self.tema(), self.backup()), (B, A))
+
+    def test_pessoa_escolhe_o_anterior_ou_o_atual(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        self.tema(B)
+        self.assertEqual(tema.guardar(self.dados, "anterior")[0], 0)
+        self.assertEqual(self.backup(), A)
+        self.assertEqual(tema.guardar(self.dados, "atual")[0], 0)
+        self.assertEqual(self.backup(), B)
+
+    def test_sem_tema_css_e_com_guardado_escolher_atual_e_o_padrao(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        (self.dados / "tema.css").unlink()  # a pessoa apagou o tema à mão
+        self.assertIn("tema padrão", tema.guardar(self.dados)[1])
+        tema.guardar(self.dados, "atual")
+        self.tema(B)
+        tema.desistir(self.dados)
+        self.assertEqual((self.tema(), self.backup()), (None, None))
+
+    def test_voltar_ao_padrao_apaga_os_dois(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        self.tema(B)
+        tema.padrao(self.dados)
+        self.assertEqual((self.tema(), self.backup()), (None, None))
+        self.assertEqual(tema.desistir(self.dados)[0], 1)  # nada a desfazer, e nada muda
+        self.assertIsNone(self.tema())
+
+    def test_linha_de_comando(self):
+        import subprocess
+        script = str(comum.SCRIPTS / "odometria.py")
+        rodar = lambda *a: subprocess.run([sys.executable, script, "tema", *a], capture_output=True, text=True,
+                                          encoding="utf-8", env=dict(os.environ))
+        self.tema(A)
+        self.assertEqual(rodar("--guardar").returncode, 0)
+        self.assertEqual(rodar("--guardar").returncode, 2)
+        self.assertNotEqual(rodar("--manter", "atual").returncode, 0)
+        self.assertEqual(rodar("--desistir").returncode, 0)
+        self.assertEqual((self.tema(), self.backup()), (A, None))
+
 if __name__ == "__main__":
     unittest.main()

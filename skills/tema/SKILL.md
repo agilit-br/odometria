@@ -14,17 +14,14 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
    projeto atual ou códigos de cor colados. Se ela não indicar nada, pergunte. Não invente uma cor de marca.
    - **Claude Design:** peça que ela exporte ou copie do Claude Design o CSS (ou os códigos de cor e a fonte)
      e cole aqui. Se ela mandar só o link, peça o CSS ou os códigos de cor colados.
-2. O arquivo novo passa a valer na próxima coleta, antes mesmo de a pessoa aprovar. Por isso, antes da primeira
-   escrita desta conversa, guarde o tema de agora em `tema.anterior.css`:
-   - Se `tema.anterior.css` ainda não existe: copie o `tema.css` para ele. Se não havia `tema.css`, crie o
-     `tema.anterior.css` vazio (vazio quer dizer "tema padrão").
-   - Se `tema.anterior.css` já existe, uma conversa anterior pode ter parado antes de a pessoa aprovar ou
-     desistir, e o `tema.css` pode ser um rascunho. Não escreva por cima de nenhum dos dois. Conte isso à
-     pessoa, mostre as cores principais de cada um (backup vazio ou `tema.css` ausente = tema padrão) e
-     pergunte qual é o tema dela. Depois, deixe o `tema.anterior.css` igual ao que ela escolheu: cópia do
-     `tema.css`, o backup como está, ou vazio se ela escolheu o padrão.
+2. O arquivo novo passa a valer na próxima coleta, antes mesmo de a pessoa aprovar. Por isso, uma vez por conversa,
+   antes da primeira escrita, rode `tema --guardar`. Ele guarda o tema de agora para a volta.
+   - `GUARDADO`: siga.
+   - `PENDENTE`: já havia um tema guardado, e nada foi alterado. Mostre à pessoa as duas linhas que o comando
+     imprimiu (atual e anterior), pergunte qual é o tema dela e rode `tema --guardar --manter atual` ou
+     `tema --guardar --manter anterior`.
 
-   Nas rodadas de ajuste, não mexa no backup. Escreva o `tema.css` só com estes dois blocos e estas variáveis, todas as cores em `#rrggbb`:
+   Escreva o `tema.css` só com estes dois blocos e estas variáveis, todas as cores em `#rrggbb`:
 
 ```css
 :root {
@@ -46,9 +43,8 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
 3. Rode `tema`. Se voltar `RECUSADO`, ajuste o que a lista apontar e rode de novo. Quando uma cor da marca
    não passar, diga qual, por quê, e qual tom usou no lugar.
 4. Rode `demo` para a pessoa ver o resultado com dados inventados e pergunte se ela aprova.
-   - Se aprovar: apague o `tema.anterior.css` e rode `atualizar`.
-   - Se desistir: volte ao tema guardado no passo 2. Backup com conteúdo: copie o `tema.anterior.css` de volta
-     para `tema.css`. Backup vazio: apague o `tema.css`. Nos dois casos, apague o backup e rode `atualizar`.
-   - Se pedir ajuste: volte ao passo 2, sem mexer no backup.
+   - Se aprovar: rode `tema --aprovar` e depois `atualizar`.
+   - Se desistir: rode `tema --desistir` e depois `atualizar`. Volta o tema guardado no passo 2.
+   - Se pedir ajuste: reescreva o `tema.css` e volte ao passo 3. O tema guardado continua o mesmo.
 
-Para voltar ao padrão, confirme antes, apague o `tema.css` e o `tema.anterior.css` e rode `atualizar`.
+Para voltar ao padrão, confirme antes, rode `tema --padrao` e depois `atualizar`.

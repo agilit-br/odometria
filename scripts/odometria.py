@@ -125,6 +125,24 @@ def conferir_tema(caminho):
     return 0
 
 
+def trocar_tema(a):
+    if a.manter and not a.guardar:
+        sys.exit("--manter só vale junto com --guardar.")
+    dados = comum.pasta_dados()
+    if a.guardar:
+        codigo, msg = tema.guardar(dados, a.manter)
+    elif a.aprovar:
+        codigo, msg = tema.aprovar(dados)
+    elif a.desistir:
+        codigo, msg = tema.desistir(dados)
+    elif a.padrao:
+        codigo, msg = tema.padrao(dados)
+    else:
+        return conferir_tema(a.arquivo)
+    print(msg)
+    return codigo
+
+
 def main():
     for saida in (sys.stdout, sys.stderr):
         if saida and hasattr(saida, "reconfigure"):
@@ -148,8 +166,14 @@ def main():
     ex.add_argument("--planilha", action="store_true", help='CSV para Excel em português (";" e vírgula decimal)')
     rt = sub.add_parser("retencao", help="sobe o prazo de retenção das transcrições (só depois do sim da pessoa)")
     rt.add_argument("--dias", type=int, required=True)
-    tm = sub.add_parser("tema", help="confere o tema.css")
+    tm = sub.add_parser("tema", help="confere o tema.css; com uma ação, guarda ou desfaz a troca de tema")
     tm.add_argument("arquivo", nargs="?")
+    acao = tm.add_mutually_exclusive_group()
+    acao.add_argument("--guardar", action="store_true", help="uma vez por conversa, antes de escrever o tema.css")
+    acao.add_argument("--aprovar", action="store_true", help="a pessoa aprovou: apaga o tema guardado")
+    acao.add_argument("--desistir", action="store_true", help="volta o tema guardado")
+    acao.add_argument("--padrao", action="store_true", help="apaga o tema e o tema guardado")
+    tm.add_argument("--manter", choices=["atual", "anterior"], help="com --guardar, quando já há tema guardado")
     sub.add_parser("gatilho", help="uso interno: dispara a coleta em segundo plano")
     sub.add_parser("silencioso", help="uso interno")
     a = p.parse_args()
@@ -180,7 +204,7 @@ def main():
                                        planilha=a.planilha)
         print(f"{n} chamadas em {arquivo}")
     elif a.comando == "tema":
-        return conferir_tema(a.arquivo)
+        return trocar_tema(a)
     return 0
 
 

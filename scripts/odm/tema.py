@@ -4,6 +4,9 @@ O arquivo do usuário nunca entra na página como está: as declarações são l
 """
 import re
 from itertools import combinations
+from pathlib import Path
+
+from . import comum
 
 SERIES = ("opus", "sonnet", "fable", "haiku", "outros")
 CORES = ("fundo", "cartao", "texto", "fraco", "linha", "barra", *SERIES, "aviso")
@@ -138,3 +141,67 @@ def css(cores):
     claro, escuro = bloco(cores["claro"]), bloco(cores["escuro"])
     return (f':root{{{claro}}}\n@media (prefers-color-scheme:dark){{:root:not([data-theme="light"]){{{escuro}}}}}\n'
             f':root[data-theme="dark"]{{{escuro}}}')
+
+
+# Troca de tema com volta garantida. O tema novo vale na próxima coleta, antes de a pessoa aprovar; por isso o de
+# antes fica guardado em BACKUP até ela aprovar ou desistir. BACKUP vazio quer dizer "estava no tema padrão".
+TEMA, BACKUP = "tema.css", "tema.anterior.css"
+
+
+def _vazio(caminho):
+    return not caminho.exists() or not caminho.read_bytes().strip()
+
+
+def descrever(caminho):
+    """Cores principais, para a pessoa reconhecer qual tema é."""
+    if _vazio(caminho):
+        return "tema padrão"
+    cores, erros = carregar(caminho)
+    if erros:
+        return "tema recusado (o painel mostra o padrão)"
+    c = cores["claro"]
+    return f"fundo {c['fundo']}, opus {c['opus']}, sonnet {c['sonnet']}, barra {c['barra']}, fonte {c['fonte']}"
+
+
+def guardar(dados, manter=None):
+    """Antes da primeira escrita da conversa. Já havendo backup, nada muda até a pessoa dizer qual é o tema dela."""
+    atual, anterior = Path(dados) / TEMA, Path(dados) / BACKUP
+    if anterior.exists() and manter is None:
+        return 2, ("PENDENTE: já existe um tema guardado. Uma conversa anterior pode ter parado no meio de uma troca "
+                   "de tema, e o tema.css pode ser um rascunho. Nada foi alterado.\n"
+                   f"- atual ({TEMA}): {descrever(atual)}\n"
+                   f"- anterior ({BACKUP}): {descrever(anterior)}\n"
+                   "Pergunte qual é o tema da pessoa e rode `tema --guardar --manter atual` ou "
+                   "`tema --guardar --manter anterior`.")
+    if manter == "anterior":
+        if not anterior.exists():
+            return 1, "Não há tema guardado para manter. Rode `tema --guardar`."
+        return 0, f"GUARDADO: fica o anterior ({descrever(anterior)})."
+    comum.gravar_atomico(anterior, atual.read_bytes() if atual.exists() else b"")
+    return 0, f"GUARDADO: {descrever(anterior)}."
+
+
+def aprovar(dados):
+    atual, anterior = Path(dados) / TEMA, Path(dados) / BACKUP
+    if atual.exists() and carregar(atual)[1]:
+        return 1, "O tema.css está recusado. Rode `tema`, ajuste e aprove depois."
+    anterior.unlink(missing_ok=True)
+    return 0, f"APROVADO: {descrever(atual)}."
+
+
+def desistir(dados):
+    atual, anterior = Path(dados) / TEMA, Path(dados) / BACKUP
+    if not anterior.exists():
+        return 1, "Não há tema guardado: nada a desfazer. O tema.css ficou como está."
+    if _vazio(anterior):
+        atual.unlink(missing_ok=True)
+    else:
+        comum.gravar_atomico(atual, anterior.read_bytes())
+    anterior.unlink()
+    return 0, f"DESFEITO: volta o {descrever(atual)}."
+
+
+def padrao(dados):
+    for nome in (TEMA, BACKUP):
+        (Path(dados) / nome).unlink(missing_ok=True)
+    return 0, "PADRÃO: tema.css e tema guardado apagados."

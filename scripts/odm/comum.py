@@ -26,11 +26,16 @@ def ler_json(caminho, padrao):
         return padrao
 
 
-def gravar_atomico(caminho, texto):
+def gravar_atomico(caminho, conteudo):
+    """Texto (UTF-8, LF) ou bytes; quem lê nunca vê o arquivo pela metade."""
     caminho = Path(caminho)
     fd, tmp = tempfile.mkstemp(dir=caminho.parent, suffix=".tmp")
-    with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
-        f.write(texto)
+    if isinstance(conteudo, bytes):
+        with os.fdopen(fd, "wb") as f:
+            f.write(conteudo)
+    else:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
+            f.write(conteudo)
     os.replace(tmp, caminho)
 
 

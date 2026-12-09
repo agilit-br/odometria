@@ -68,5 +68,7 @@ A aba **Diagnóstico** do painel sugere pedidos para a pessoa colar aqui. Cada u
   `${CLAUDE_PLUGIN_ROOT}/scripts/precos.json` e grave no `precos.json` da pasta de dados só a vigência nova. Ela
   se junta às do plugin pela data `desde`.
 - "Agrupe o painel da OdometrIA por cliente": siga `references/agrupamento.md`.
+- O comando de atualizar o plugin (`claude plugin marketplace update odometria && claude plugin update
+  odometria@odometria`) vai no terminal. Depois, o Claude Code precisa ser reiniciado para carregar a versão nova.
 
 Depois de qualquer ajuste, rode `atualizar` e confira os avisos do painel.

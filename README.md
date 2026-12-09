@@ -52,10 +52,14 @@ O painel tem português e inglês, modo claro e escuro, filtro por mês e três 
 o consumo.
 
 Cada mês leva um rótulo quando não dá para garantir que está inteiro: "(em curso)" enquanto não termina,
-"(pode faltar)" se começa antes da sua 1.ª coleta (o Claude Code pode ter apagado transcrições antes disso) e
-"(lacuna)" se ficou sem coleta por mais tempo que a retenção. A aba **Diagnóstico** mostra o motivo de cada
-mês, as últimas coletas, a configuração e os ajustes possíveis, cada um com o pedido pronto para copiar e colar
-no Claude Code. A página não altera nada sozinha.
+"(pode faltar)" se começa antes da cobertura garantida e "(lacuna)" se ficou sem coleta por mais tempo que a
+retenção. A cobertura garantida começa no que vier primeiro: 30 dias antes da sua 1.ª coleta (ou o prazo de
+retenção, se for menor) ou o dia seguinte à transcrição mais antiga que ainda existia nela. O Claude Code apaga
+as transcrições por idade, então o que é mais novo que essa transcrição não foi apagado. Se você apagar
+transcrições à mão, o painel não tem como saber.
+
+A aba **Diagnóstico** mostra o motivo de cada mês, as últimas coletas, a configuração e os ajustes possíveis,
+cada um com o pedido pronto para copiar e colar no Claude Code. A página não altera nada sozinha.
 
 ![Aba Diagnóstico com dados simulados](docs/painel-diagnostico.png)
 
@@ -103,7 +107,7 @@ Limites que vale saber antes de confiar:
 - A única conexão é a busca da cotação do dólar, uma vez por dia (se falhar, tenta de novo depois de 6 h),
   para ver o painel em reais ou em pesos: a
   PTAX do Banco Central (`olinda.bcb.gov.br`) e a ExchangeRate-API (`open.er-api.com`). Ela não envia nenhum
-  dado seu. Para desligar, ponha `"cotacao": false` no `config.json` ou defina `ODOMETRIA_SEM_REDE` com
+  dado de uso; como toda requisição, revela a esses dois serviços o seu endereço IP e o dia da busca. Para desligar, ponha `"cotacao": false` no `config.json` ou defina `ODOMETRIA_SEM_REDE` com
   qualquer valor que não seja vazio nem `0` (por exemplo, `1`); o campo de cotação do painel continua
   aceitando o valor digitado.
 - A base guarda números, o caminho completo das pastas e dos arquivos de transcrição, título de sessão, nomes

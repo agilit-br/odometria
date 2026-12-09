@@ -10,6 +10,10 @@
 body{margin:0;background:var(--fundo);color:var(--texto);font-family:var(--fonte);font-size:15px;line-height:1.45}
 main{max-width:1600px;margin:0 auto;padding:24px}
 header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+/* o odômetro gira uma vez ao abrir; parado para quem pede menos movimento */
+.logo .d{animation:rolar .7s cubic-bezier(.2,.9,.3,1.3) both}.logo .d2{animation-delay:.12s}.logo .d3{animation-delay:.24s}
+@keyframes rolar{from{transform:translateY(-7px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.logo .d{animation:none}}
 h1{font-size:22px;margin:0} h2{font-size:16px;margin:0 0 10px}
 .fraco{color:var(--fraco);font-size:13px}
 .selo{border:1px solid var(--aviso);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
@@ -71,11 +75,13 @@ h3{font-size:14px;margin:16px 0 4px}
 <body>
 <main>
   <header>
-    <svg width="36" height="28" viewBox="0 0 36 28" aria-hidden="true">
+    <svg class="logo" width="36" height="28" viewBox="0 0 36 28" aria-hidden="true">
       <rect x="1" y="3" width="10" height="22" rx="3" fill="none" stroke="var(--texto)" stroke-width="2"/>
       <rect x="13" y="3" width="10" height="22" rx="3" fill="none" stroke="var(--texto)" stroke-width="2"/>
       <rect x="25" y="3" width="10" height="22" rx="3" fill="var(--texto)"/>
-      <path d="M4 14h4M16 14h4M28 14h4" stroke="var(--aviso)" stroke-width="2"/>
+      <path class="d" d="M4 14h4" stroke="var(--aviso)" stroke-width="2"/>
+      <path class="d d2" d="M16 14h4" stroke="var(--aviso)" stroke-width="2"/>
+      <path class="d d3" d="M28 14h4" stroke="var(--aviso)" stroke-width="2"/>
     </svg>
     <h1>OdometrIA</h1>
     <span class="fraco" data-i="lema"></span>
@@ -166,9 +172,9 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   abaConsumo:"Consumo",abaDiag:"Diagnóstico",tCobertura:"Cobertura por mês",
   cobIntro:(p,r)=>`1.ª coleta: ${p}. O Claude Code guarda as transcrições por ${r} dias; o que ele apaga antes de uma coleta não entra no histórico.`,
   mes:"Mês",estado:"Estado",motivo:"Motivo",nomeEstado:{completo:"completo",em_curso:"em curso",pode_faltar:"pode faltar dado",lacuna:"lacuna"},
-  motivoMes:{completo:()=>"O mês inteiro está depois do início do histórico, sem lacuna de coleta.",
+  motivoMes:{completo:()=>"O mês inteiro está depois do início da cobertura garantida, sem lacuna de coleta.",
     em_curso:()=>"O mês ainda não terminou. Fica completo quando virar, se as coletas continuarem.",
-    pode_faltar:e=>`O histórico começa em ${dataLonga(e.desde)}. O que rodou antes disso pode ter sido apagado pelo Claude Code antes da 1.ª coleta e não volta.`,
+    pode_faltar:e=>`A cobertura garantida começa em ${dataLonga(e.desde)}. O que rodou antes disso pode ter sido apagado pelo Claude Code antes da 1.ª coleta e não volta.`,
     lacuna:e=>`Entre ${dataLonga(e.de)} e ${dataLonga(e.ate)}, ficou mais tempo sem coleta do que o Claude Code guarda as transcrições: o que rodou nesse intervalo pode ter sido apagado.`},
   tColetas:"Saúde das coletas",notaColetas:"As 10 últimas coletas. Divergência é uma mensagem em que o total do topo não bate com a soma das partes; o painel fica com o maior. Não é erro.",
   quando:"Quando",arquivos:"Arquivos",novas:"Chamadas novas",ilegiveis:"Linhas ilegíveis",divergencias:"Divergências",semPrecoCol:"Sem preço",alertasCol:"Alertas",semColeta:"Nenhuma coleta ainda.",
@@ -181,12 +187,12 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   ajSemPlano:"O plano não foi informado: o cartão “Contra a mensalidade” fica sem comparação.",
   ajRetencao:n=>`O Claude Code apaga as transcrições depois de ${n} dias. Uma pausa maior que isso abre lacuna no histórico.`,
   frRetencao:"Suba a retenção das transcrições da OdometrIA para 90 dias.",
-  ajVelha:"A última coleta tem mais de 3 dias.",ajPrecoVelho:n=>`A tabela de preços tem ${n} dias.`,
+  ajVelha:"A última coleta tem mais de 3 dias.",ajPrecoVelho:n=>`A tabela de preços tem ${n} dias. Atualize o plugin e reinicie o Claude Code.`,
   ajSemPreco:m=>`Modelo sem preço, fora do total: ${m}.`,frSemPreco:m=>`Acrescente ao precos.json da OdometrIA o preço do modelo ${m}, pela tabela oficial da Anthropic.`,
-  ajRuins:n=>`${n} linhas de transcrição não foram entendidas: o formato pode ter mudado.`,
+  ajRuins:n=>`${n} linhas de transcrição não foram entendidas: o formato pode ter mudado. Atualize o plugin e reinicie o Claude Code.`,
   frErro:e=>`Corrija este erro da OdometrIA: ${e}`,ajTema:"O seu tema foi recusado.",
   ajCotDesl:"A busca da cotação está desligada: a troca de moeda pede a cotação digitada.",frCotLigar:"Ligue a busca da cotação da OdometrIA.",
-  opPlano:"Mudar o plano",frPlano:"Mude o plano da OdometrIA para Max 20x.",opCotDesl:"Desligar a busca da cotação",frCotDesl:"Desligue a busca da cotação da OdometrIA.",
+  opPlano:"Mudar o plano",frPlano:"Mude o plano da OdometrIA para …",opCotDesl:"Desligar a busca da cotação",frCotDesl:"Desligue a busca da cotação da OdometrIA.",
   opTema:"Usar as suas cores",opPadrao:"Voltar ao tema padrão",frPadrao:"/odometria:tema volte ao tema padrão",opGrupo:"Agrupar o painel por cliente",frGrupo:"Agrupe o painel da OdometrIA por cliente."},
 en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",periodo:"Period",idioma:"Language",tudo:"All time",exportar:"Export CSV",ocultar:"hide names in the CSV",
   rotuloMes:{em_curso:" (in progress)",pode_faltar:" (may miss data)",lacuna:" (gap)"},total:"API-equivalent cost in the period",faixa:(a,b)=>`from ${a} to ${b}`,onde:"Where the usage went",
@@ -222,9 +228,9 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   abaConsumo:"Usage",abaDiag:"Diagnostics",tCobertura:"Coverage by month",
   cobIntro:(p,r)=>`First collection: ${p}. Claude Code keeps transcripts for ${r} days; whatever it deletes before a collection never reaches the history.`,
   mes:"Month",estado:"Status",motivo:"Reason",nomeEstado:{completo:"complete",em_curso:"in progress",pode_faltar:"may miss data",lacuna:"gap"},
-  motivoMes:{completo:()=>"The whole month is after the start of the history, with no collection gap.",
+  motivoMes:{completo:()=>"The whole month is after guaranteed coverage starts, with no collection gap.",
     em_curso:()=>"The month is not over yet. It becomes complete when it ends, as long as collections keep running.",
-    pode_faltar:e=>`The history starts on ${dataLonga(e.desde)}. Anything that ran before may have been deleted by Claude Code before the first collection, and it will not come back.`,
+    pode_faltar:e=>`Guaranteed coverage starts on ${dataLonga(e.desde)}. Anything that ran before may have been deleted by Claude Code before the first collection, and it will not come back.`,
     lacuna:e=>`Between ${dataLonga(e.de)} and ${dataLonga(e.ate)}, collections stopped for longer than Claude Code keeps transcripts: anything that ran in that span may have been deleted.`},
   tColetas:"Collection health",notaColetas:"The last 10 collections. A mismatch is a message whose top-level total differs from the sum of its parts; the dashboard keeps the larger one. It is not an error.",
   quando:"When",arquivos:"Files",novas:"New calls",ilegiveis:"Unreadable lines",divergencias:"Mismatches",semPrecoCol:"No price",alertasCol:"Alerts",semColeta:"No collection yet.",
@@ -237,12 +243,12 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   ajSemPlano:"The plan is not set: the “Versus subscription” card has nothing to compare.",
   ajRetencao:n=>`Claude Code deletes transcripts after ${n} days. A longer pause opens a gap in the history.`,
   frRetencao:"Raise the OdometrIA transcript retention to 90 days.",
-  ajVelha:"The last collection is more than 3 days old.",ajPrecoVelho:n=>`The price table is ${n} days old.`,
+  ajVelha:"The last collection is more than 3 days old.",ajPrecoVelho:n=>`The price table is ${n} days old. Update the plugin and restart Claude Code.`,
   ajSemPreco:m=>`Model with no price, left out of the total: ${m}.`,frSemPreco:m=>`Add the price of model ${m} to the OdometrIA precos.json, from Anthropic's official price list.`,
-  ajRuins:n=>`${n} transcript lines were not understood: the format may have changed.`,
+  ajRuins:n=>`${n} transcript lines were not understood: the format may have changed. Update the plugin and restart Claude Code.`,
   frErro:e=>`Fix this OdometrIA error: ${e}`,ajTema:"Your theme was rejected.",
   ajCotDesl:"The exchange-rate fetch is off: switching currency asks you to type the rate.",frCotLigar:"Turn on the OdometrIA exchange-rate fetch.",
-  opPlano:"Change the plan",frPlano:"Change the OdometrIA plan to Max 20x.",opCotDesl:"Turn off the exchange-rate fetch",frCotDesl:"Turn off the OdometrIA exchange-rate fetch.",
+  opPlano:"Change the plan",frPlano:"Change the OdometrIA plan to …",opCotDesl:"Turn off the exchange-rate fetch",frCotDesl:"Turn off the OdometrIA exchange-rate fetch.",
   opTema:"Use your own colors",opPadrao:"Back to the default theme",frPadrao:"/odometria:tema back to the default theme",opGrupo:"Group the dashboard by client",frGrupo:"Group the OdometrIA dashboard by client."}
 };
 

@@ -219,7 +219,7 @@ def ler_arquivo(arq, inferencia, de_subagente):
                     guardar({**comum_linha, "chave": f"{base}|adv{i}", "modelo": normalizar_modelo(limpo(it.get("model"))),
                              "origem": "advisor", "entrada": ent, "saida": sai, "cache_lido": lido,
                              "cache_5m": c5, "cache_1h": c1, "buscas": 0})
-            except (ValueError, TypeError, AttributeError, KeyError):
+            except Exception:  # qualquer linha estranha (aninhada demais, data fora da faixa) conta como ruim
                 if bruta.endswith("\n"):  # sem \n = sessão aberta, fica para a próxima coleta
                     ruins += 1
     resumo = (ruins, sum(conferidas.values()), respostas, sem_uso)
@@ -294,6 +294,25 @@ def registrar_lacuna(db, hoje, retencao):
         meta(db, "lacunas", json.dumps(lacunas))
 
 
+def estender_cobertura(db, mais_antiga):
+    """Uma vez por base: a limpeza do Claude Code apaga por idade do arquivo. Se uma transcrição com data M
+    sobreviveu até a coleta, nenhuma mais nova que M foi apagada; o dia de M pode ter perdido parte.
+    Bases antigas usam a menor data já registrada em `arquivos`."""
+    if meta(db, "cobertura_por_evidencia"):
+        return
+    registrada = db.execute("SELECT MIN(mtime) FROM arquivos WHERE mtime IS NOT NULL").fetchone()[0]
+    candidatas = [x for x in (mais_antiga, registrada / 1e9 if registrada else None) if x]
+    if candidatas:
+        try:
+            dia = dt.date.fromtimestamp(min(candidatas)) + dt.timedelta(days=1)
+        except (OverflowError, OSError, ValueError):
+            dia = None
+        atual = meta(db, "cobertura_desde")
+        if dia and (not atual or dia.isoformat() < atual):
+            meta(db, "cobertura_desde", dia.isoformat())
+    meta(db, "cobertura_por_evidencia", "1")
+
+
 def coletar(dados=None, projetos=None):
     dados = Path(dados or comum.pasta_dados())
     projetos = Path(projetos or comum.pasta_claude() / "projects")
@@ -320,7 +339,7 @@ def _coletar(dados, projetos):
 
     antes = db.execute("SELECT COUNT(*) FROM chamadas").fetchone()[0]
     conhecidos = {r[0]: (r[1], r[2]) for r in db.execute("SELECT caminho, tamanho, mtime FROM arquivos")}
-    arquivos, lidos, falhas, mais_nova = 0, 0, 0, None
+    arquivos, lidos, falhas, mais_nova, mais_antiga = 0, 0, 0, None, None
     sessoes_tocadas, cwds = set(), set()
     respostas_novas = sem_uso_novas = 0
     upsert = sql_upsert()
@@ -330,13 +349,14 @@ def _coletar(dados, projetos):
             st = arq.stat()
             arquivos += 1
             mais_nova = max(mais_nova or 0, st.st_mtime)
+            mais_antiga = min(mais_antiga or st.st_mtime, st.st_mtime)
             caminho = arq.as_posix()
             if conhecidos.get(caminho) == (st.st_size, st.st_mtime_ns):
                 continue
             partes = arq.relative_to(projetos).parts
             chamadas, titulos, custos, toques, resumo = ler_arquivo(
                 arq, inferencia, "subagents" in partes or "workflows" in partes)
-        except OSError:
+        except Exception:  # arquivo ilegível fica de fora, sem parar as outras transcrições
             falhas += 1
             continue
         db.execute("SAVEPOINT arquivo")
@@ -366,6 +386,8 @@ def _coletar(dados, projetos):
             db.execute("ROLLBACK TO arquivo")  # fica de fora e é tentado de novo na próxima coleta
             falhas += 1
         db.execute("RELEASE arquivo")
+
+    estender_cobertura(db, mais_antiga)
 
     # contagem por sessão = soma dos arquivos; o maior valor já visto fica, mesmo que o arquivo suma
     if sessoes_tocadas:

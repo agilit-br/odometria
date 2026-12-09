@@ -113,7 +113,9 @@ def conferencia(db):
             continue
         try:
             contado = {m: (v.get("costUSD") or 0) for m, v in json.loads(modelos).items()}
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, TypeError, RecursionError):
+            continue
+        if not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in contado.values()):
             continue
         if not sum(contado.values()):
             continue
@@ -266,6 +268,7 @@ def gerar(dados=None, saida=None, demo=False, arquivo_tema=None):
     conteudo["tema_proprio"] = Path(arquivo_tema or dados / "tema.css").exists()
     if demo:  # a demonstração não mostra caminho da máquina de quem a gerou
         conteudo["diagnostico"]["dados"] = "~/.odometria"
+        conteudo["diagnostico"]["retencao"] = 30  # nem a retenção real da máquina
     # "<" escapado: título de sessão não consegue fechar o <script>
     bruto = json.dumps(conteudo, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
     modelo = (comum.SCRIPTS / "modelo.html").read_text("utf-8")

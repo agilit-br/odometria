@@ -582,6 +582,8 @@ class Diagnostico(Base):
         self.assertTrue(painel.montar(self.dados)["diagnostico"]["cotacao"]["desligada"])
 
     def test_demonstracao_mostra_os_quatro_estados_sem_caminho_da_maquina(self):
+        (self.tmp / "claude").mkdir(exist_ok=True)
+        (self.tmp / "claude" / "settings.json").write_text('{"cleanupPeriodDays": 90}', "utf-8")
         with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):
             html = demo.gerar(self.tmp / "demo.html").read_text("utf-8")
         d = json.loads(re.search(r"const D = (\{.*?\});\n", html, re.S).group(1))
@@ -589,6 +591,7 @@ class Diagnostico(Base):
         self.assertEqual(d["diagnostico"]["dados"], "~/.odometria")
         self.assertNotIn(str(self.tmp.name), html)
         self.assertEqual(json.loads(d["coleta"]["alertas"]), [])
+        self.assertEqual(d["diagnostico"]["retencao"], 30)  # nem a retenção real da máquina
 
     def test_precos_do_usuario_se_juntam_aos_do_plugin(self):
         nova = {"desde": "2026-12-05", "input": 100, "output": 100, "cw5": 100, "cw1h": 100, "read": 100}
@@ -617,6 +620,73 @@ class Diagnostico(Base):
                                encoding="utf-8", env=dict(os.environ))
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertIs(json.loads((self.dados / "config.json").read_text("utf-8"))["cotacao"], esperado)
+
+class Robustez(Base):
+    def cobertura(self):
+        return self.consulta("SELECT valor FROM meta WHERE chave='cobertura_desde'")[0][0]
+
+    def test_cobertura_vai_ate_a_transcricao_mais_antiga(self):
+        import datetime as dt, time
+        velho = time.time() - 120 * 86400
+        os.utime(self.escrever("p/velho.jsonl", [resposta(1, uso())]), (velho, velho))
+        self.escrever("p/novo.jsonl", [resposta(2, uso())])
+        self.coletar()
+        self.assertEqual(self.cobertura(), (dt.date.fromtimestamp(velho) + dt.timedelta(days=1)).isoformat())
+
+    def test_sem_transcricao_antiga_fica_a_retencao(self):
+        import datetime as dt
+        self.escrever("p/novo.jsonl", [resposta(1, uso())])
+        self.coletar()
+        self.assertEqual(self.cobertura(), (dt.date.today() - dt.timedelta(days=30)).isoformat())
+
+    def test_cobertura_por_evidencia_vale_uma_vez(self):
+        import time
+        self.escrever("p/novo.jsonl", [resposta(1, uso())])
+        self.coletar()
+        antes = self.cobertura()
+        velho = time.time() - 300 * 86400  # aparece depois: não prova nada sobre a limpeza já feita
+        os.utime(self.escrever("p/copiado.jsonl", [resposta(2, uso())]), (velho, velho))
+        self.coletar()
+        self.assertEqual(self.cobertura(), antes)
+
+    def test_base_antiga_recalcula_pela_tabela_de_arquivos(self):
+        import datetime as dt, time
+        velho = time.time() - 90 * 86400
+        os.utime(self.escrever("p/velho.jsonl", [resposta(1, uso())]), (velho, velho))
+        self.coletar()
+        db = coletar.abrir_base(self.dados)
+        db.execute("DELETE FROM meta WHERE chave='cobertura_por_evidencia'")
+        db.execute("UPDATE meta SET valor=? WHERE chave='cobertura_desde'", (dt.date.today().isoformat(),))
+        db.commit(); db.close()
+        (self.projetos / "p/velho.jsonl").unlink()  # já apagado pela limpeza: a tabela ainda guarda a data
+        self.escrever("p/novo.jsonl", [resposta(2, uso())])
+        self.coletar()
+        self.assertEqual(self.cobertura(), (dt.date.fromtimestamp(velho) + dt.timedelta(days=1)).isoformat())
+
+    def test_fonte_hostil_nao_trava(self):
+        import time
+        inicio = time.perf_counter()
+        self.assertFalse(tema.fonte_valida(("a" + " " * 30 + ",") * 9 + "a !"))
+        self.assertLess(time.perf_counter() - inicio, 1)
+        for boa in ('system-ui, "Segoe UI", sans-serif', "Georgia, serif", "'Fira Code',monospace"):
+            self.assertTrue(tema.fonte_valida(boa), boa)
+        self.assertFalse(tema.fonte_valida(",".join(["a"] * 11)))
+
+    def test_linha_estranha_nao_para_a_coleta(self):
+        self.escrever("p/s.jsonl", ["[" * 200000, resposta(1, uso(), ts="0001-01-01T00:00:00Z"), resposta(2, uso())])
+        self.escrever("p/t.jsonl", [resposta(3, uso(), sessao="s2")])
+        self.coletar()
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM chamadas")[0][0], 2)
+        self.assertEqual(self.consulta("SELECT linhas_ruins FROM coletas")[0][0], 2)
+
+    def test_custo_do_claude_code_em_texto_nao_derruba_o_painel(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        db = coletar.abrir_base(self.dados)
+        db.execute("INSERT OR REPLACE INTO custo_claude VALUES('s1', 1, 0, ?)",
+                   (json.dumps({"claude-opus-5-5": {"costUSD": "1.5"}}),))
+        db.commit(); db.close()
+        self.assertIsNone(painel.montar(self.dados)["conferencia"])
 
 A = ":root{--fundo:#fffaf0;--texto:#101030}"
 B = ":root{--fundo:#f0f8ff;--texto:#102010}"

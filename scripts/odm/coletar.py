@@ -1,0 +1,423 @@
+"""Lê as transcrições do Claude Code e acumula uma linha por chamada de API em consumo.db.
+
+Só insere ou atualiza, nunca apaga: o que a limpeza do Claude Code remover continua na base.
+Não grava texto de prompt nem de resposta (só o título da sessão).
+"""
+import contextlib
+import datetime as dt
+import hashlib
+import json
+import os
+import re
+import sqlite3
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+
+from . import comum
+
+ESQUEMA = """
+CREATE TABLE IF NOT EXISTS chamadas(
+  chave TEXT PRIMARY KEY, ts TEXT, dia TEXT, sessao TEXT, cwd TEXT, modelo TEXT, origem TEXT,
+  entrada INTEGER, saida INTEGER, cache_lido INTEGER, cache_5m INTEGER, cache_1h INTEGER,
+  buscas INTEGER, velocidade TEXT, geo TEXT, skill TEXT, agente TEXT, plugin TEXT, mcp TEXT, custo REAL);
+CREATE TABLE IF NOT EXISTS sessoes(sessao TEXT PRIMARY KEY, titulo TEXT, clientes TEXT);
+CREATE TABLE IF NOT EXISTS custo_claude(sessao TEXT PRIMARY KEY, total_usd REAL, desconhecido INTEGER, modelos TEXT);
+CREATE TABLE IF NOT EXISTS coletas(ts TEXT, arquivos INTEGER, chamadas INTEGER, novas INTEGER,
+  linhas_ruins INTEGER, divergencias INTEGER, sem_preco INTEGER, alertas TEXT);
+CREATE TABLE IF NOT EXISTS arquivos(caminho TEXT PRIMARY KEY, tamanho INTEGER, mtime INTEGER, toques TEXT,
+  ruins INTEGER, divergencias INTEGER, respostas INTEGER, sem_uso INTEGER);
+CREATE TABLE IF NOT EXISTS pastas(cwd TEXT PRIMARY KEY, raiz TEXT);
+CREATE TABLE IF NOT EXISTS meta(chave TEXT PRIMARY KEY, valor TEXT);
+"""
+COLS = ("chave ts dia sessao cwd modelo origem entrada saida cache_lido cache_5m cache_1h "
+        "buscas velocidade geo skill agente plugin mcp").split()
+DA_PRIMEIRA = ("ts", "dia", "sessao", "cwd")  # vêm da cópia mais antiga; o resto, da de maior saída
+VERSAO_LEITOR = "1"  # mudar força a releitura de todos os arquivos
+
+
+def normalizar_modelo(m):
+    return re.sub(r"(-\d{8})?(\[1m\])?$", "", m or "?")
+
+
+def dia_local(ts):
+    return dt.datetime.fromisoformat(ts.replace("Z", "+00:00")).astimezone().strftime("%Y-%m-%d")
+
+
+def limpo(valor):
+    """Texto que a base aceita. Meio emoji (substituto solto) ou um número no lugar do texto não passam."""
+    if not isinstance(valor, str):
+        return None
+    return valor.encode("utf-8", "replace").decode("utf-8")
+
+
+def tokens(u):
+    """(entrada, saida, cache_lido, cache_5m, cache_1h). O excedente sem TTL conta como 5m."""
+    cc = u.get("cache_creation") or {}
+    c5 = cc.get("ephemeral_5m_input_tokens") or 0
+    c1 = cc.get("ephemeral_1h_input_tokens") or 0
+    total = u.get("cache_creation_input_tokens") or 0
+    c5 += max(0, total - c5 - c1)
+    return (u.get("input_tokens") or 0, u.get("output_tokens") or 0,
+            u.get("cache_read_input_tokens") or 0, c5, c1)
+
+
+def custo(precos, modelo, dia, ent, sai, lido, c5, c1, buscas, velocidade, geo):
+    if modelo == "<synthetic>":
+        return 0.0
+    vigencias = [p for p in precos["modelos"].get(modelo, []) if p["desde"] <= dia]
+    if not vigencias:
+        return None
+    p = max(vigencias, key=lambda x: x["desde"])
+    longo = p.get("longo")
+    if longo and ent + lido + c5 + c1 > longo["acima_de"]:
+        p = longo
+    fator_ent, preco_sai = 1.0, p["output"]
+    if velocidade == "fast" and p.get("fast"):
+        fator_ent = p["fast"]["input"] / p["input"]
+        preco_sai = p["fast"]["output"]
+    usd = ((ent * p["input"] + c5 * p["cw5"] + c1 * p["cw1h"] + lido * p["read"]) * fator_ent
+           + sai * preco_sai) / 1e6
+    if geo == "us":
+        usd *= precos["multiplicador_geo_us"]
+    return usd + (buscas or 0) * precos["web_search_por_mil"] / 1000
+
+
+def textos(obj):
+    if isinstance(obj, str):
+        yield obj
+    elif isinstance(obj, dict):
+        for v in obj.values():
+            yield from textos(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            yield from textos(v)
+
+
+class Inferencia:
+    """Opcional: atribui a sessão a um cliente pelos arquivos que ela tocou.
+
+    config.json: "inferir_cliente": {"pastas": ["/trabalho/clientes"]}
+    Cada subpasta de uma pasta listada é um cliente (nomes começados por _ ou . ficam fora).
+    """
+
+    def __init__(self, cfg):
+        self.nomes, partes = {}, []
+        pastas = cfg.get("pastas") if isinstance(cfg, dict) else None
+        for pasta in pastas if isinstance(pastas, list) else []:
+            try:
+                pasta = Path(str(pasta)).expanduser()
+                if not pasta.is_dir():
+                    continue
+                for d in pasta.iterdir():
+                    if d.is_dir() and not d.name.startswith(("_", ".")):
+                        self.nomes.setdefault(d.name.lower(), d.name)
+            except (RuntimeError, OSError):  # "~outro" sem esse usuário, pasta sem permissão
+                continue
+            # os dois últimos nomes bastam: o mesmo lugar aparece com raízes diferentes nos comandos
+            partes.append(re.escape("/".join(pasta.as_posix().rstrip("/").split("/")[-2:])))
+        self.rx = re.compile(r"(?:%s)/([A-Za-z][\w\-]*)(?![\w\-.])" % "|".join(partes), re.I) if partes else None
+
+    def achar(self, texto):
+        if not self.rx:
+            return []
+        return [self.nomes[n.lower()] for n in self.rx.findall(texto.replace("\\", "/")) if n.lower() in self.nomes]
+
+    def marca(self):
+        return json.dumps([self.rx.pattern if self.rx else "", sorted(self.nomes)])
+
+
+def tipo_do_agente(arquivo):
+    try:
+        return json.loads(arquivo.with_suffix(".meta.json").read_text("utf-8")).get("agentType")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def raiz_do_repositorio(cwd):
+    p = Path(cwd)
+    if not p.is_dir():
+        return None
+    casa = Path.home()
+    for d in (p, *p.parents):
+        if d == casa or d == d.parent:  # um .git na pasta pessoal não faz dela um projeto
+            return None
+        if (d / ".git").exists():
+            return d.as_posix()
+    return None
+
+
+def ler_arquivo(arq, inferencia, de_subagente):
+    chamadas, titulos, custos = {}, {}, {}
+    toques = defaultdict(Counter)
+    conferidas = {}
+    ruins = respostas = sem_uso = 0
+    agente_do_arquivo = tipo_do_agente(arq) if de_subagente else None
+
+    def guardar(linha):
+        antiga = chamadas.get(linha["chave"])
+        if antiga is None:
+            chamadas[linha["chave"]] = linha
+            return
+        primeira = min(antiga, linha, key=lambda x: x["ts"])
+        maior = linha if linha["saida"] >= antiga["saida"] else antiga
+        chamadas[linha["chave"]] = {**maior, **{k: primeira[k] for k in DA_PRIMEIRA}}
+
+    with open(arq, encoding="utf-8", errors="replace") as f:
+        for bruta in f:
+            try:
+                d = json.loads(bruta)
+                tipo = d.get("type")
+                sessao = limpo(d.get("sessionId"))
+                if tipo == "custom-title":
+                    titulos[sessao] = (2, limpo(d.get("customTitle")))
+                elif tipo == "ai-title" and titulos.get(sessao, (0,))[0] < 2:
+                    titulos[sessao] = (1, limpo(d.get("aiTitle")))
+                elif tipo == "cost-state":
+                    if (d.get("totalCostUSD") or 0) >= (custos.get(sessao, {}).get("totalCostUSD") or -1):
+                        custos[sessao] = d
+                if tipo != "assistant":
+                    continue
+                msg = d.get("message") or {}
+                for bloco in msg.get("content") or []:
+                    if isinstance(bloco, dict) and bloco.get("type") == "tool_use":
+                        entrada = bloco.get("input") or {}
+                        # só caminho e comando: texto escrito em arquivo ou prompt não é "arquivo tocado"
+                        for t in textos([entrada.get(k) for k in ("file_path", "path", "notebook_path", "command")]):
+                            toques[sessao].update(inferencia.achar(t))
+                u = msg.get("usage")
+                respostas += 1
+                if not u or not d.get("timestamp"):
+                    sem_uso += 1
+                    continue
+                base = f'{msg.get("id") or d.get("uuid")}|{d.get("requestId") or ""}'
+                iteracoes = u.get("iterations") or []
+                topo = tokens(u)
+                msgs = [tokens(it) for it in iteracoes if it.get("type") == "message"]
+                soma = tuple(map(sum, zip(*msgs))) if msgs else topo
+                # em algumas mensagens o topo vem zerado e o consumo só está nas iterações
+                zerado = sum(soma[:3]) > sum(topo[:3])
+                ent, sai, lido, c5, c1 = soma if zerado else topo
+                # fica só a última linha de cada mensagem: as parciais do streaming não contam
+                conferidas[base] = soma[:3] != topo[:3]
+                comum_linha = {
+                    "ts": limpo(d["timestamp"]), "dia": dia_local(d["timestamp"]), "sessao": sessao,
+                    "cwd": (limpo(d.get("cwd")) or "").replace("\\", "/"),
+                    "velocidade": limpo(u.get("speed")), "geo": limpo(u.get("inference_geo")),
+                    "skill": limpo(d.get("attributionSkill")),
+                    "agente": limpo(d.get("attributionAgent") or agente_do_arquivo),
+                    "plugin": limpo(d.get("attributionPlugin")), "mcp": limpo(d.get("attributionMcpServer")),
+                }
+                guardar({**comum_linha, "chave": base, "modelo": normalizar_modelo(limpo(msg.get("model"))),
+                         "origem": "subagente" if de_subagente or d.get("isSidechain") else "principal",
+                         "entrada": ent, "saida": sai, "cache_lido": lido, "cache_5m": c5, "cache_1h": c1,
+                         "buscas": (u.get("server_tool_use") or {}).get("web_search_requests") or 0})
+                for i, it in enumerate(iteracoes):
+                    if it.get("type") != "advisor_message":
+                        continue
+                    ent, sai, lido, c5, c1 = tokens(it)
+                    guardar({**comum_linha, "chave": f"{base}|adv{i}", "modelo": normalizar_modelo(limpo(it.get("model"))),
+                             "origem": "advisor", "entrada": ent, "saida": sai, "cache_lido": lido,
+                             "cache_5m": c5, "cache_1h": c1, "buscas": 0})
+            except (ValueError, TypeError, AttributeError, KeyError):
+                if bruta.endswith("\n"):  # sem \n = sessão aberta, fica para a próxima coleta
+                    ruins += 1
+    resumo = (ruins, sum(conferidas.values()), respostas, sem_uso)
+    return chamadas, titulos, custos, toques, resumo
+
+
+@contextlib.contextmanager
+def trava(dados, expira=900):
+    """Impede duas coletas juntas. Entrega False se já há outra rodando."""
+    caminho = Path(dados) / "coleta.lock"
+    try:
+        if time.time() - caminho.stat().st_mtime > expira:
+            caminho.unlink()
+    except OSError:
+        pass
+    try:
+        fd = os.open(caminho, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        yield False
+        return
+    try:
+        os.close(fd)
+        yield True
+    finally:
+        with contextlib.suppress(OSError):
+            caminho.unlink()
+
+
+def abrir_base(dados):
+    db = sqlite3.connect(Path(dados) / "consumo.db", timeout=30)
+    db.execute("PRAGMA journal_mode=WAL")  # quem lê não espera quem está coletando
+    db.executescript(ESQUEMA)
+    if "alertas" not in [c[1] for c in db.execute("PRAGMA table_info(coletas)")]:
+        db.execute("ALTER TABLE coletas ADD COLUMN alertas TEXT")
+    return db
+
+
+def meta(db, chave, valor=None):
+    if valor is not None:
+        db.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (chave, valor))
+        return valor
+    r = db.execute("SELECT valor FROM meta WHERE chave=?", (chave,)).fetchone()
+    return r[0] if r else None
+
+
+def sql_upsert():
+    mudar = []
+    for c in COLS[1:]:
+        condicao = "excluded.ts < chamadas.ts" if c in DA_PRIMEIRA else "excluded.saida >= chamadas.saida"
+        mudar.append(f"{c}=CASE WHEN {condicao} THEN excluded.{c} ELSE chamadas.{c} END")
+    return (f"INSERT INTO chamadas({','.join(COLS)}) VALUES({','.join(':' + c for c in COLS)}) "
+            f"ON CONFLICT(chave) DO UPDATE SET {','.join(mudar)}")
+
+
+def custo_seguro(precos, *args):
+    """Tabela com defeito vira chamada sem preço, nunca coleta parada."""
+    try:
+        return custo(precos, *args)
+    except (ArithmeticError, TypeError, KeyError, ValueError):
+        return None
+
+
+def registrar_lacuna(db, hoje, retencao):
+    """Passou mais que a retenção sem coletar: o que rodou nesse intervalo pode ter sido apagado antes."""
+    ultima = db.execute("SELECT MAX(ts) FROM coletas").fetchone()[0]
+    if not ultima:
+        return
+    desde = dt.date.fromisoformat(ultima[:10])
+    if (hoje - desde).days > retencao:
+        lacunas = json.loads(meta(db, "lacunas") or "[]")
+        lacunas.append([desde.isoformat(), (hoje - dt.timedelta(days=retencao)).isoformat()])
+        meta(db, "lacunas", json.dumps(lacunas))
+
+
+def coletar(dados=None, projetos=None):
+    dados = Path(dados or comum.pasta_dados())
+    projetos = Path(projetos or comum.pasta_claude() / "projects")
+    with trava(dados) as livre:
+        if not livre:
+            return None
+        return _coletar(dados, projetos)
+
+
+def _coletar(dados, projetos):
+    precos = comum.precos(dados)
+    inferencia = Inferencia(comum.configuracao(dados).get("inferir_cliente"))
+    db = abrir_base(dados)
+    if meta(db, "cobertura_desde") is None:
+        # antes disso a limpeza do Claude Code já podia ter apagado transcrições. No máximo 30 dias para trás:
+        # quem subiu a retenção há pouco não tem mais que o padrão
+        meta(db, "cobertura_desde", (dt.date.today() - dt.timedelta(days=min(comum.retencao_dias(), 30))).isoformat())
+    db.commit()
+    registrar_lacuna(db, dt.date.today(), comum.retencao_dias())
+    marca = hashlib.sha256((VERSAO_LEITOR + inferencia.marca()).encode()).hexdigest()
+    if meta(db, "marca_leitor") != marca:
+        db.execute("UPDATE arquivos SET mtime=NULL")
+        meta(db, "marca_leitor", marca)
+
+    antes = db.execute("SELECT COUNT(*) FROM chamadas").fetchone()[0]
+    conhecidos = {r[0]: (r[1], r[2]) for r in db.execute("SELECT caminho, tamanho, mtime FROM arquivos")}
+    arquivos, lidos, falhas, mais_nova = 0, 0, 0, None
+    sessoes_tocadas, cwds = set(), set()
+    respostas_novas = sem_uso_novas = 0
+    upsert = sql_upsert()
+
+    for arq in sorted(projetos.rglob("*.jsonl")):
+        try:
+            st = arq.stat()
+            arquivos += 1
+            mais_nova = max(mais_nova or 0, st.st_mtime)
+            caminho = arq.as_posix()
+            if conhecidos.get(caminho) == (st.st_size, st.st_mtime_ns):
+                continue
+            partes = arq.relative_to(projetos).parts
+            chamadas, titulos, custos, toques, resumo = ler_arquivo(
+                arq, inferencia, "subagents" in partes or "workflows" in partes)
+        except OSError:
+            falhas += 1
+            continue
+        db.execute("SAVEPOINT arquivo")
+        try:
+            lidos += 1
+            respostas_novas += resumo[2]
+            sem_uso_novas += resumo[3]
+            db.executemany(upsert, chamadas.values())
+            cwds.update(c["cwd"] for c in chamadas.values())
+            for sessao, (peso, titulo) in titulos.items():
+                if not titulo:
+                    continue
+                db.execute("INSERT OR IGNORE INTO sessoes VALUES(?,NULL,'{}')", (sessao,))
+                db.execute("UPDATE sessoes SET titulo=? WHERE sessao=?", (titulo, sessao))
+            for sessao, c in custos.items():
+                antigo = db.execute("SELECT total_usd FROM custo_claude WHERE sessao=?", (sessao,)).fetchone()
+                if not antigo or (c.get("totalCostUSD") or 0) >= antigo[0]:
+                    db.execute("INSERT OR REPLACE INTO custo_claude VALUES(?,?,?,?)",
+                               (sessao, c.get("totalCostUSD") or 0, int(bool(c.get("hasUnknownModelCost"))),
+                                json.dumps(c.get("modelUsage") or {})))
+            anterior = db.execute("SELECT toques FROM arquivos WHERE caminho=?", (caminho,)).fetchone()
+            sessoes_tocadas.update(toques)
+            sessoes_tocadas.update(json.loads(anterior[0]) if anterior and anterior[0] else {})
+            db.execute("INSERT OR REPLACE INTO arquivos VALUES(?,?,?,?,?,?,?,?)",
+                       (caminho, st.st_size, st.st_mtime_ns, json.dumps(toques), *resumo))
+        except (sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError):
+            db.execute("ROLLBACK TO arquivo")  # fica de fora e é tentado de novo na próxima coleta
+            falhas += 1
+        db.execute("RELEASE arquivo")
+
+    # contagem por sessão = soma dos arquivos; o maior valor já visto fica, mesmo que o arquivo suma
+    if sessoes_tocadas:
+        somas = defaultdict(Counter)
+        for (bruto,) in db.execute("SELECT toques FROM arquivos"):
+            for sessao, contagem in json.loads(bruto or "{}").items():
+                if sessao in sessoes_tocadas:
+                    somas[sessao].update(contagem)
+        for sessao, soma in somas.items():
+            db.execute("INSERT OR IGNORE INTO sessoes VALUES(?,NULL,'{}')", (sessao,))
+            antigo = db.execute("SELECT clientes FROM sessoes WHERE sessao=?", (sessao,)).fetchone()[0]
+            db.execute("UPDATE sessoes SET clientes=? WHERE sessao=?",
+                       (json.dumps(Counter(json.loads(antigo or "{}")) | soma), sessao))
+
+    # a raiz do repositório é guardada agora: a pasta pode ser apagada depois
+    cwds.update(r[0] for r in db.execute("SELECT DISTINCT cwd FROM chamadas "
+                                         "WHERE cwd NOT IN (SELECT cwd FROM pastas)"))
+    for cwd in cwds:
+        raiz = raiz_do_repositorio(cwd) if cwd else None
+        if raiz:
+            db.execute("INSERT OR REPLACE INTO pastas VALUES(?,?)", (cwd, raiz))
+        else:
+            db.execute("INSERT OR IGNORE INTO pastas VALUES(?,NULL)", (cwd,))
+
+    # custo recalculado em toda a base: mudar a tabela de preços corrige o histórico
+    linhas = db.execute("SELECT chave, modelo, dia, entrada, saida, cache_lido, cache_5m, cache_1h, "
+                        "buscas, velocidade, geo FROM chamadas").fetchall()
+    db.executemany("UPDATE chamadas SET custo=? WHERE chave=?", [(custo_seguro(precos, *l[1:]), l[0]) for l in linhas])
+
+    total = len(linhas)
+    sem_preco = db.execute("SELECT COUNT(*) FROM chamadas WHERE custo IS NULL").fetchone()[0]
+    ruins, diverg = db.execute("SELECT COALESCE(SUM(ruins),0), COALESCE(SUM(divergencias),0) "
+                              "FROM arquivos").fetchone()
+    alertas = []
+    if not arquivos:
+        alertas.append({"c": "sem_transcricao", "pasta": projetos.as_posix()})
+    if falhas:
+        alertas.append({"c": "arquivo_ilegivel", "n": falhas})
+    if respostas_novas and sem_uso_novas / respostas_novas > 0.01:
+        alertas.append({"c": "sem_uso", "n": sem_uso_novas, "total": respostas_novas})
+    ultima = db.execute("SELECT MAX(ts) FROM chamadas").fetchone()[0]
+    if mais_nova and (not ultima or mais_nova - dt.datetime.fromisoformat(
+            ultima.replace("Z", "+00:00")).timestamp() > 86400):
+        alertas.append({"c": "coletor_atrasado"})
+    agora = dt.datetime.now().isoformat(timespec="seconds")
+    db.execute("INSERT INTO coletas VALUES(?,?,?,?,?,?,?,?)",
+               (agora, arquivos, total, total - antes, ruins, diverg, sem_preco,
+                json.dumps(alertas, ensure_ascii=False)))
+    db.commit()
+    db.close()
+    resumo = (f"{agora} arquivos={arquivos} lidos={lidos} chamadas={total} novas={total - antes} "
+              f"linhas_ruins={ruins} divergencias={diverg} sem_preco={sem_preco} alertas={len(alertas)}")
+    with open(dados / "coleta.log", "a", encoding="utf-8") as f:
+        f.write(resumo + "\n")
+    return resumo

@@ -1,0 +1,549 @@
+"""Testes com transcrições sintéticas. Rodar na raiz: python -m unittest discover -s tests"""
+import csv
+import io
+import json
+import os
+import re
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+from odm import coletar, comum, cotacao, demo, exportar, painel, tema  # noqa: E402
+
+PRECOS = comum.ler_json(comum.SCRIPTS / "precos.json", None)
+
+
+def uso(ent=100, sai=200, lido=1000, c5=300, c1=0, **extra):
+    return {"input_tokens": ent, "output_tokens": sai, "cache_read_input_tokens": lido,
+            "cache_creation_input_tokens": c5 + c1,
+            "cache_creation": {"ephemeral_5m_input_tokens": c5, "ephemeral_1h_input_tokens": c1}, **extra}
+
+
+def resposta(n, u, sessao="s1", cwd="/w/proj", modelo="claude-opus-5-5", ts="2026-12-01T10:00:00Z", **extra):
+    return {"type": "assistant", "sessionId": sessao, "cwd": cwd, "requestId": f"r{n}", "timestamp": ts,
+            "message": {"id": f"m{n}", "model": modelo, "usage": u, "content": extra.pop("content", [])}, **extra}
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.dados, self.projetos = self.tmp / "dados", self.tmp / "projetos"
+        self.dados.mkdir()
+        self.projetos.mkdir()
+        os.environ["CLAUDE_CONFIG_DIR"] = str(self.tmp / "claude")
+        os.environ["ODOMETRIA_SEM_REDE"] = "1"
+        os.environ["ODOMETRIA_DIR"] = str(self.dados)
+
+    def tearDown(self):
+        os.environ.pop("CLAUDE_CONFIG_DIR", None)
+        os.environ.pop("ODOMETRIA_DIR", None)
+        os.environ.pop("ODOMETRIA_SEM_REDE", None)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def escrever(self, nome, linhas):
+        p = self.projetos / nome
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("".join((x if isinstance(x, str) else json.dumps(x)) + "\n" for x in linhas), "utf-8")
+        return p
+
+    def coletar(self):
+        return coletar.coletar(self.dados, self.projetos)
+
+    def consulta(self, sql):
+        db = coletar.abrir_base(self.dados)
+        try:
+            return db.execute(sql).fetchall()
+        finally:
+            db.close()
+
+
+class Coleta(Base):
+    def test_advisor_vira_linha_propria(self):
+        u = uso(iterations=[{"type": "advisor_message", "model": "claude-fable-5-2", **uso(10, 20, 0, 0)}])
+        self.escrever("p/s.jsonl", [resposta(1, u)])
+        self.coletar()
+        self.assertEqual(self.consulta("SELECT origem, modelo, saida FROM chamadas ORDER BY origem"),
+                         [("advisor", "claude-fable-5-2", 20), ("principal", "claude-opus-5-5", 200)])
+
+    def test_topo_zerado_usa_iteracoes(self):
+        u = uso(0, 0, 0, 0, iterations=[{"type": "message", **uso(1, 2, 3, 4)}, {"type": "message", **uso(1, 2, 3, 4)}])
+        self.escrever("p/s.jsonl", [resposta(1, u)])
+        self.coletar()
+        self.assertEqual(self.consulta("SELECT entrada, saida, cache_lido, cache_5m FROM chamadas"), [(2, 4, 6, 8)])
+
+    def test_streaming_e_copia_entre_arquivos_contam_uma_vez(self):
+        self.escrever("p/a.jsonl", [resposta(1, uso(sai=5)), resposta(1, uso(sai=200))])
+        self.escrever("p/b.jsonl", [resposta(1, uso(sai=200), sessao="s2", ts="2026-12-02T10:00:00Z")])
+        self.coletar()
+        self.assertEqual(self.consulta("SELECT sessao, saida, COUNT(*) FROM chamadas"), [("s1", 200, 1)])
+
+    def test_cache_5m_e_1h_tem_precos_diferentes(self):
+        so5 = coletar.custo(PRECOS, "claude-opus-5-5", "2026-12-01", 0, 0, 0, 1_000_000, 0, 0, None, None)
+        so1 = coletar.custo(PRECOS, "claude-opus-5-5", "2026-12-01", 0, 0, 0, 0, 1_000_000, 0, None, None)
+        self.assertEqual((so5, so1), (5.0, 8.0))
+
+    def test_faixa_do_haiku(self):
+        curto = coletar.custo(PRECOS, "claude-haiku-5-5", "2026-12-01", 100_000, 0, 0, 0, 0, 0, None, None)
+        longo = coletar.custo(PRECOS, "claude-haiku-5-5", "2026-12-01", 100_001, 0, 0, 0, 0, 0, None, None)
+        self.assertAlmostEqual(curto, 0.01)
+        self.assertAlmostEqual(longo, 0.0500005)
+
+    def test_modelo_desconhecido_fica_sem_preco(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), modelo="claude-novo-9")])
+        self.coletar()
+        self.assertEqual(self.consulta("SELECT custo FROM chamadas"), [(None,)])
+        self.assertEqual(painel.montar(self.dados)["sem_preco"], ["claude-novo-9"])
+
+    def test_formato_estranho_nao_derruba_e_avisa(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso()), "isto não é json", "[1, 2]",
+                                    {"type": "assistant", "message": "texto"}, resposta(2, None)])
+        self.coletar()
+        arquivos, ruins, alertas = self.consulta("SELECT arquivos, linhas_ruins, alertas FROM coletas")[0]
+        self.assertEqual((arquivos, ruins), (1, 3))
+        self.assertIn("sem_uso", alertas)
+
+    def test_historico_fica_depois_de_apagar_e_coleta_e_incremental(self):
+        a = self.escrever("p/a.jsonl", [resposta(1, uso())])
+        self.escrever("p/b.jsonl", [resposta(2, uso())])
+        self.assertIn("lidos=2", self.coletar())
+        a.unlink()
+        resumo = self.coletar()
+        self.assertIn("lidos=0", resumo)
+        self.assertIn("chamadas=2", resumo)
+        self.escrever("p/b.jsonl", [resposta(2, uso()), resposta(3, uso())])
+        self.assertIn("lidos=1", self.coletar())
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM chamadas"), [(3,)])
+
+    def test_pasta_vazia_avisa(self):
+        self.coletar()
+        self.assertIn("sem_transcricao", self.consulta("SELECT alertas FROM coletas")[0][0])
+
+    def test_trava_impede_duas_coletas(self):
+        (self.dados / "coleta.lock").write_text("")
+        self.assertIsNone(self.coletar())
+
+
+class Defeitos(Base):
+    def test_caractere_invalido_nao_trava_a_coleta(self):
+        self.escrever("p/a.jsonl", [{"type": "ai-title", "sessionId": "s1", "aiTitle": "meio \ud83d emoji"},
+                                    {"type": "custom-title", "sessionId": "s9", "customTitle": 5},
+                                    resposta(1, uso(), attributionSkill="x\udc00")])
+        self.escrever("p/b.jsonl", [resposta(2, uso(), sessao="s2")])
+        self.assertIn("chamadas=2", self.coletar())
+        painel.gerar(self.dados)
+
+    def test_arquivo_que_nao_entra_na_base_nao_para_os_outros(self):
+        self.escrever("p/a.jsonl", [resposta(1, uso(ent=10 ** 30))])
+        self.escrever("p/b.jsonl", [resposta(2, uso(), sessao="s2")])
+        self.assertIn("chamadas=1", self.coletar())
+        self.assertIn("arquivo_ilegivel", self.consulta("SELECT alertas FROM coletas")[0][0])
+
+    def test_arquivos_do_usuario_com_defeito_viram_aviso(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), cwd="/w/site")])
+        casos = {"config.json": ["{ quebrado", "[1]", '{"plano": {}, "regras": 3}',
+                                 '{"regras": [{"padrao": "(", "area": "x"}, {"padrao": "w"}, '
+                                 '{"padrao": "w", "area": "A", "sub": "\\\\9"}]}',
+                                 '{"regras": [{"padrao": "w", "area": 2026}]}', '{"regras": [{"padrao": "w", "area": ["x"]}]}'],
+                 "precos.json": ["{ quebrado", '{"modelos": {"claude-opus-5-5": [{"input": 1}]}}',
+                                 '{"web_search_por_mil": "10"}', '{"lido_em": "ontem"}',
+                                 '{"modelos": {"claude-opus-5-5": [{"desde": "2000-01-01", "input": 1, "output": 1, '
+                                 '"cw5": 1, "cw1h": 1, "read": 1, "longo": {"input": 2}}]}}']}
+        for nome, textos in casos.items():
+            for texto in textos:
+                (self.dados / nome).write_text(texto, "utf-8")
+                self.coletar()
+                d = painel.montar(self.dados)
+                self.assertTrue(d["erros_config"], texto)
+                self.assertGreater(d["linhas"][0][10], 0, texto)
+                self.assertEqual(exportar.gerar(self.dados)[1], 1, texto)
+                (self.dados / nome).unlink()
+
+    def test_pasta_de_cliente_com_defeito_nao_para_a_coleta(self):
+        (self.dados / "config.json").write_text('{"inferir_cliente": {"pastas": ["~naoexiste/x", "/sem/permissao"]}}', "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        falha = {"~naoexiste/x": RuntimeError("usuário desconhecido")}
+
+        def expandir(p):
+            if str(p) in falha:
+                raise falha[str(p)]
+            return p
+        with mock.patch.object(Path, "expanduser", expandir), \
+                mock.patch.object(Path, "is_dir", lambda p: True), \
+                mock.patch.object(Path, "iterdir", mock.Mock(side_effect=PermissionError("negado"))):
+            self.assertIn("chamadas=1", self.coletar())
+
+    def test_precos_parciais_so_mudam_o_modelo_citado(self):
+        novo = {"desde": "2000-01-01", "input": 1, "output": 1, "cw5": 1, "cw1h": 1, "read": 1}
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-novo-9": [novo]}}), "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso()), resposta(2, uso(), modelo="claude-novo-9")])
+        self.coletar()
+        self.assertEqual(painel.montar(self.dados)["sem_preco"], [])
+
+    def test_sessao_na_raiz_do_disco(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), cwd="/")])
+        self.coletar()
+        self.assertEqual(painel.montar(self.dados)["linhas"][0][1], "@sem")
+
+
+class Promessas(Base):
+    def test_intervalo_maior_que_a_retencao_vira_lacuna(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        db = coletar.abrir_base(self.dados)
+        db.execute("UPDATE coletas SET ts='2026-01-01T10:00:00'")
+        db.commit()
+        db.close()
+        self.coletar()
+        self.assertEqual(painel.montar(self.dados)["lacunas"][0][0], "2026-01-01")
+
+    def test_conferencia_nao_compensa_modelo_que_so_o_painel_contou(self):
+        opus = coletar.custo(PRECOS, "claude-opus-5-5", "2026-12-01", 100, 200, 1000, 300, 0, 0, None, None)
+        self.escrever("p/s.jsonl", [resposta(1, uso()), resposta(2, uso(), modelo="claude-fable-5-2"),
+                                    {"type": "cost-state", "sessionId": "s1", "totalCostUSD": opus * 2,
+                                     "modelUsage": {"claude-opus-5-5": {"costUSD": opus * 2}}}])
+        self.coletar()
+        c = painel.montar(self.dados)["conferencia"]
+        self.assertAlmostEqual(c["nosso"] / c["deles"], 0.5, places=2)
+        self.assertGreater(c["extra"], 0)
+
+    def test_exportacao_oculta_tem_nome_proprio(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        self.assertNotEqual(exportar.gerar(self.dados)[0], exportar.gerar(self.dados, ocultar=True)[0])
+
+
+class Planilha(Base):
+    def test_csv_para_excel_em_portugues(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        arquivo, _ = exportar.gerar(self.dados, planilha=True)
+        texto = arquivo.read_text("utf-8")
+        self.assertTrue(texto.startswith("\ufeffdata;momento;"))
+        self.assertRegex(texto.splitlines()[1], r";\d+,\d+$")
+
+
+class Exportacoes(Base):
+    def test_segunda_exportacao_nao_apaga_a_primeira(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        a, _ = exportar.gerar(self.dados)
+        b, _ = exportar.gerar(self.dados)
+        self.assertNotEqual(a, b)
+        self.assertTrue(a.exists() and b.exists())
+
+    def test_planilha_mantem_o_total(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso()), resposta(2, uso(sai=777))])
+        self.coletar()
+        arquivo, _ = exportar.gerar(self.dados, planilha=True)
+        linhas = list(csv.DictReader(arquivo.read_text("utf-8-sig").splitlines(), delimiter=";"))
+        soma = sum(float(l["custo_usd"].replace(",", ".")) for l in linhas)
+        self.assertAlmostEqual(soma, self.consulta("SELECT SUM(custo) FROM chamadas")[0][0], places=8)
+
+    def test_preco_zero_com_fast_nao_para_a_coleta(self):
+        zero = {"desde": "2000-01-01", "input": 0, "output": 1, "cw5": 1, "cw1h": 1, "read": 1,
+                "fast": {"input": 1, "output": 1}}
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": [zero]}}), "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso(speed="fast"))])
+        self.assertIn("chamadas=1", self.coletar())
+
+
+PTAX = {'value': [{'cotacaoVenda': 5.6, 'dataHoraCotacao': '2026-12-04 13:05:00.1', 'tipoBoletim': 'Fechamento'}, {'cotacaoVenda': 5.6706, 'dataHoraCotacao': '2026-12-07 13:08:17.7', 'tipoBoletim': 'Fechamento'}, {'cotacaoVenda': 5.7, 'dataHoraCotacao': '2026-12-08 10:00:00.0', 'tipoBoletim': 'Intermediário'}]}
+ERAPI = {'result': 'success', 'time_last_update_unix': 1796688151, 'rates': {'USD': 1, 'BRL': 5.69, 'MXN': 19.82, 'ARS': 1619.08, 'CLP': 1032.41, 'COP': 3498.01}}
+
+
+def respostas(url):
+    return PTAX if "olinda" in url else ERAPI
+
+
+class Cotacao(Base):
+    def setUp(self):
+        super().setUp()
+        os.environ.pop("ODOMETRIA_SEM_REDE", None)
+        self.agora = __import__("datetime").datetime(2026, 12, 8, 9, 0)
+
+    def test_le_ptax_de_fechamento_e_os_pesos(self):
+        with mock.patch.object(cotacao, "_baixar", respostas):
+            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+        m = cotacao.para_painel(self.dados)
+        self.assertEqual(m["BRL"], {"valor": 5.6706, "data": "2026-12-07", "fonte": "ptax"})
+        self.assertEqual(sorted(m), ["ARS", "BRL", "CLP", "COP", "MXN"])
+        self.assertEqual(m["MXN"]["fonte"], "erapi")
+
+    def test_uma_vez_por_dia(self):
+        with mock.patch.object(cotacao, "_baixar", respostas):
+            cotacao.buscar(self.dados, {}, self.agora)
+        with mock.patch.object(cotacao, "_baixar", side_effect=AssertionError("não devia buscar")):
+            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora.replace(hour=18)), [])
+
+    def test_falha_de_rede_mantem_a_anterior_e_espera_para_tentar(self):
+        with mock.patch.object(cotacao, "_baixar", respostas):
+            cotacao.buscar(self.dados, {}, self.agora)
+        amanha = self.agora + __import__("datetime").timedelta(days=1)
+        with mock.patch.object(cotacao, "_baixar", side_effect=OSError("sem rede")):
+            self.assertEqual(cotacao.buscar(self.dados, {}, amanha), ["ptax", "erapi"])
+        self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
+        baixar = mock.Mock(side_effect=OSError("sem rede"))
+        with mock.patch.object(cotacao, "_baixar", baixar):
+            self.assertEqual(cotacao.buscar(self.dados, {}, amanha.replace(hour=amanha.hour + 1)), [])
+            self.assertEqual(baixar.call_count, 0)  # 1 h depois da falha: espera
+            cotacao.buscar(self.dados, {}, amanha.replace(hour=amanha.hour + 7))
+            self.assertEqual(baixar.call_count, 2)  # 7 h depois: tenta as duas fontes de novo
+
+    def test_resposta_estranha_nao_entra(self):
+        ruim = dict(ERAPI, rates={"MXN": -1, "ARS": "x"})
+        with mock.patch.object(cotacao, "_baixar", lambda u: PTAX if "olinda" in u else ruim):
+            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), ["erapi"])
+        self.assertEqual(sorted(cotacao.para_painel(self.dados)), ["BRL"])
+
+    def test_desligada_nao_usa_a_rede(self):
+        baixar = mock.Mock(return_value={})
+        with mock.patch.object(cotacao, "_baixar", baixar):
+            cotacao.buscar(self.dados, {"cotacao": False}, self.agora)
+            os.environ["ODOMETRIA_SEM_REDE"] = "1"
+            cotacao.buscar(self.dados, {}, self.agora)
+        self.assertEqual(baixar.call_count, 0)
+        self.assertFalse((self.dados / "cotacoes.json").exists())
+
+    def test_variavel_sem_rede_desliga_com_qualquer_valor(self):
+        for valor, desliga in (("1", True), ("true", True), ("yes", True), ("0", False), ("", False)):
+            os.environ["ODOMETRIA_SEM_REDE"] = valor
+            self.assertEqual(cotacao.desligada({}), desliga, repr(valor))
+
+    def test_moedas_em_lista_nao_trava_a_atualizacao(self):
+        (self.dados / "cotacoes.json").write_text(json.dumps({"moedas": [1, 2]}), "utf-8")
+        with mock.patch.object(cotacao, "_baixar", respostas):
+            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+        self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
+
+    def test_config_com_defeito_nao_religa_a_rede(self):
+        import odometria
+        (self.dados / "config.json").write_text('{"cotacao": false, "regras": [,]}', "utf-8")
+        baixar = mock.Mock(return_value={})
+        with mock.patch.object(cotacao, "_baixar", baixar):
+            odometria.cotar()
+        self.assertEqual(baixar.call_count, 0)
+        self.assertFalse((self.dados / "cotacoes.json").exists())
+
+    def test_valor_estranho_na_chave_desliga_a_rede(self):
+        for valor in ('"false"', "0", '"off"', "null"):
+            (self.dados / "config.json").write_text('{"cotacao": %s}' % valor, "utf-8")
+            baixar = mock.Mock(return_value={})
+            with mock.patch.object(cotacao, "_baixar", baixar):
+                cotacao.buscar(self.dados, comum.configuracao(self.dados), self.agora)
+            self.assertEqual(baixar.call_count, 0, valor)
+            self.assertTrue(any("cotacao" in e for e in comum.configuracao(self.dados)["erros"]), valor)
+
+    def test_demonstracao_nao_usa_a_rede(self):
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):
+            saida = demo.gerar(self.tmp / "demo.html")
+        self.assertIn('"fonte":"simulada"', saida.read_text("utf-8"))
+
+    def test_cotacao_vai_escapada_na_pagina(self):
+        (self.dados / "cotacoes.json").write_text(json.dumps({"moedas": {"BRL": {
+            "valor": 5, "data": "2026-12-07", "fonte": "</script><script>alert(1)</script>"}}}), "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        self.assertNotIn("</script><script>alert", painel.gerar(self.dados).read_text("utf-8"))
+
+
+class LinhaDeComando(Base):
+    def test_todos_os_comandos_montam(self):
+        import subprocess
+        script = Path(__file__).resolve().parent.parent / "scripts" / "odometria.py"
+        for comando in ("atualizar", "abrir", "demo", "config", "estado", "exportar", "retencao", "tema"):
+            r = subprocess.run([sys.executable, "-B", str(script), comando, "--help"], capture_output=True, text=True,
+                               encoding="utf-8", errors="replace")
+            self.assertEqual(r.returncode, 0, comando + r.stderr[-300:])
+
+
+class Retencao(Base):
+    def rodar(self, dias):
+        import odometria
+        odometria.ajustar_retencao(dias)
+
+    def test_muda_so_a_chave_e_guarda_copia(self):
+        arq = self.tmp / "claude" / "settings.json"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        original = '{"model": "opus", "hooks": {"Stop": []}, "cleanupPeriodDays": 30}'
+        arq.write_text(original, "utf-8")
+        self.rodar(90)
+        self.assertEqual(json.loads(arq.read_text("utf-8")), {"model": "opus", "hooks": {"Stop": []}, "cleanupPeriodDays": 90})
+        self.assertEqual((arq.parent / "settings.json.antes-da-odometria").read_text("utf-8"), original)
+
+    def test_arquivo_com_defeito_fica_intacto(self):
+        arq = self.tmp / "claude" / "settings.json"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text('{"model": "opus",}', "utf-8")
+        with self.assertRaises(SystemExit):
+            self.rodar(90)
+        self.assertEqual(arq.read_text("utf-8"), '{"model": "opus",}')
+
+    def test_segunda_vez_nao_apaga_a_copia_original(self):
+        arq = self.tmp / "claude" / "settings.json"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text('{"model": "opus"}', "utf-8")
+        self.rodar(90)
+        self.rodar(120)
+        self.assertEqual((arq.parent / "settings.json.antes-da-odometria").read_text("utf-8"), '{"model": "opus"}')
+
+    def test_nunca_baixa_o_prazo(self):
+        arq = self.tmp / "claude" / "settings.json"
+        arq.parent.mkdir(parents=True, exist_ok=True)
+        arq.write_text('{"cleanupPeriodDays": 120}', "utf-8")
+        self.rodar(90)
+        self.assertEqual(json.loads(arq.read_text("utf-8"))["cleanupPeriodDays"], 120)
+
+    def test_cria_o_arquivo_se_nao_existe(self):
+        self.rodar(90)
+        self.assertEqual(json.loads((self.tmp / "claude" / "settings.json").read_text("utf-8")), {"cleanupPeriodDays": 90})
+
+
+class Agrupamento(Base):
+    def areas(self):
+        return sorted({(r[1], r[2]) for r in painel.montar(self.dados)["linhas"]})
+
+    def test_raiz_do_repositorio_e_subpasta(self):
+        raiz = self.tmp / "meu-repo"
+        (raiz / ".git").mkdir(parents=True)
+        (raiz / "api" / "src").mkdir(parents=True)
+        self.escrever("p/s.jsonl", [resposta(1, uso(), cwd=str(raiz)), resposta(2, uso(), cwd=str(raiz / "api" / "src")),
+                                    resposta(3, uso(), cwd=str(raiz / ".claude" / "worktrees" / "x"))])
+        self.coletar()
+        self.assertEqual(self.areas(), [("meu-repo", ""), ("meu-repo", "api")])
+
+    def test_sem_repositorio_vale_a_pasta_onde_a_sessao_abriu(self):
+        casa = Path.home().as_posix()
+        self.escrever("p/a.jsonl", [resposta(1, uso(), cwd="/w/curso"),
+                                    resposta(2, uso(), cwd="/w/curso/aula1/slides", ts="2026-12-02T10:00:00Z")])
+        self.escrever("p/b.jsonl", [resposta(3, uso(), sessao="s2", cwd="/w/curso/aula2")])
+        self.escrever("p/c.jsonl", [resposta(4, uso(), sessao="s3", cwd=casa + "/Documents"),
+                                    resposta(5, uso(), sessao="s3", cwd=casa + "/Documents/tese", ts="2026-12-02T10:00:00Z")])
+        self.coletar()
+        self.assertEqual(self.areas(), [("Documents", ""), ("curso", ""), ("curso", "aula1"), ("curso", "aula2"),
+                                        ("tese", "")])
+
+    def test_temporario_vai_para_o_projeto_da_sessao(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), cwd="/w/site"),
+                                    resposta(2, uso(), cwd="C:/Users/x/AppData/Local/Temp/claude/abc/scratchpad")])
+        self.coletar()
+        self.assertEqual(self.areas(), [("site", "")])
+
+    def test_regra_e_cliente_inferido(self):
+        for nome in ("ACME", "BETA"):
+            (self.tmp / "trab" / "clientes" / nome).mkdir(parents=True)
+        (self.dados / "config.json").write_text(json.dumps({
+            "inferir_cliente": {"pastas": [str(self.tmp / "trab" / "clientes")]},
+            "regras": [{"padrao": "suporte", "area": "Suporte", "sub": "@inferir"}]}), "utf-8")
+        toque = [{"type": "tool_use", "input": {"file_path": f"D:\\trab\\clientes\\ACME\\a{i}.txt"}} for i in range(3)]
+        mencao = [{"type": "tool_use", "input": {"content": "clientes/BETA/x"}}] * 9
+        self.escrever("p/s.jsonl", [resposta(1, uso(), cwd="/w/suporte", content=toque + mencao)])
+        self.coletar()
+        self.assertEqual(self.areas(), [("Suporte", "ACME")])
+
+
+class Pagina(Base):
+    def test_titulo_nao_escapa_do_script(self):
+        self.escrever("p/s.jsonl", [{"type": "ai-title", "sessionId": "s1", "aiTitle": "</script><img src=x>"},
+                                    resposta(1, uso())])
+        self.coletar()
+        html = painel.gerar(self.dados).read_text("utf-8")
+        self.assertEqual(len(re.findall("</script>", html)), 1)
+        self.assertNotIn("<img", html)
+
+    def test_conferencia_calculada(self):
+        custo = coletar.custo(PRECOS, "claude-opus-5-5", "2026-12-01", 100, 200, 1000, 300, 0, 0, None, None)
+        self.escrever("p/s.jsonl", [resposta(1, uso()), {"type": "cost-state", "sessionId": "s1", "totalCostUSD": custo * 2,
+                                                         "modelUsage": {"claude-opus-5-5[1m]": {"costUSD": custo * 2}}}])
+        self.coletar()
+        c = painel.montar(self.dados)["conferencia"]
+        self.assertAlmostEqual(c["nosso"] / c["deles"], 0.5, places=2)
+
+    def test_demo_marca_dados_simulados_e_nao_usa_a_base_real(self):
+        os.environ["ODOMETRIA_DIR"] = str(self.dados)
+        try:
+            html = demo.gerar().read_text("utf-8")
+        finally:
+            os.environ.pop("ODOMETRIA_DIR")
+        self.assertIn('"demo":true', html)
+        self.assertFalse((self.dados / "consumo.db").exists())
+
+
+class Exportacao(Base):
+    def preparar(self):
+        for nome in ("cliente-secreto", "outro"):
+            (self.tmp / nome / ".git").mkdir(parents=True)
+        self.escrever("p/a.jsonl", [
+            {"type": "custom-title", "sessionId": "s1", "customTitle": "=HYPERLINK(1) contrato secreto"},
+            resposta(1, uso(), cwd=str(self.tmp / "cliente-secreto"), attributionSkill="skill-secreta",
+                     attributionPlugin="plugin-secreto", ts="2026-11-30T12:00:00Z"),
+            resposta(2, uso(), cwd=str(self.tmp / "outro"), ts="2026-12-02T12:00:00Z")])
+        self.coletar()
+
+    def linhas(self, **opcoes):
+        arquivo, n = exportar.gerar(self.dados, **opcoes)
+        texto = arquivo.read_text("utf-8")
+        registros = json.loads(texto) if arquivo.suffix == ".json" else list(csv.DictReader(io.StringIO(texto)))
+        self.assertEqual(len(registros), n)
+        return texto, registros
+
+    def test_totais_batem_com_a_base_e_o_painel(self):
+        self.preparar()
+        _, r = self.linhas()
+        total = self.consulta("SELECT SUM(custo) FROM chamadas")[0][0]
+        self.assertAlmostEqual(sum(float(x["custo_usd"]) for x in r), total, places=6)
+        self.assertAlmostEqual(sum(x[10] for x in painel.montar(self.dados)["linhas"]), total, places=4)
+        self.assertEqual([x["projeto"] for x in r], ["cliente-secreto", "outro"])
+
+    def test_formula_sai_neutralizada_no_csv_e_intacta_no_json(self):
+        self.preparar()
+        self.assertTrue(self.linhas()[1][0]["titulo"].startswith("'="))
+        self.assertTrue(self.linhas(formato="json")[1][0]["titulo"].startswith("="))
+
+    def test_ocultar_nao_deixa_nome_titulo_nem_caminho(self):
+        self.preparar()
+        for formato in ("csv", "json"):
+            texto, r = self.linhas(formato=formato, ocultar=True)
+            for segredo in ("secret", "outro", "HYPERLINK", self.tmp.name, "s1"):
+                self.assertNotIn(segredo, texto)
+            self.assertNotIn("titulo", r[0])
+            self.assertEqual([x["projeto"] for x in r], ["projeto-01", "projeto-02"])
+
+    def test_filtro_de_datas_inclui_os_limites(self):
+        self.preparar()
+        self.assertEqual([x["data"] for x in self.linhas(desde="2026-12-02", ate="2026-12-02")[1]], ["2026-12-02"])
+        self.assertEqual([x["data"] for x in self.linhas(ate="2026-11-30")[1]], ["2026-11-30"])
+
+
+class Tema(Base):
+    def recusa(self, css):
+        p = self.dados / "tema.css"
+        p.write_text(css, "utf-8")
+        return tema.carregar(p)[1]
+
+    def test_padrao_passa(self):
+        for modo, cores in tema.PADRAO.items():
+            self.assertEqual(tema.legibilidade(cores, modo), [])
+
+    def test_tema_bom_aplica(self):
+        self.assertEqual(self.recusa(":root{--fundo:#fffaf0;--texto:#101030;--fonte:Georgia, serif}"), [])
+        cores, _ = tema.carregar(self.dados / "tema.css")
+        self.assertEqual(cores["claro"]["fundo"], "#fffaf0")
+        self.assertEqual(cores["escuro"]["fonte"], "Georgia, serif")
+
+    def test_recusas(self):
+        for css in (":root{--texto:#eeeeee}", ":root{--opus:#1f9e7a}", ":root{--fundo:url(http://x/a.png)}",
+                    "@import 'http://x';:root{--fundo:#ffffff}", "body{display:none}", ":root{--x:#000000}",
+                    ":root{--fonte:x;}</style><script>}", ':root{--fonte:"Foo}', ""):
+            self.assertTrue(self.recusa(css), css)
+
+    def test_recusado_volta_ao_padrao(self):
+        self.recusa(":root{--texto:#eeeeee}")
+        self.assertEqual(tema.carregar(self.dados / "tema.css")[0]["claro"]["texto"], tema.PADRAO["claro"]["texto"])
+
+
+if __name__ == "__main__":
+    unittest.main()

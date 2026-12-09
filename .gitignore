@@ -1,0 +1,10 @@
+*.db
+*.db-journal
+*.log
+*.lock
+painel*.html
+export-*
+config.json
+tema.css
+__pycache__/
+*.pyc

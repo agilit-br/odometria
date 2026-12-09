@@ -1,0 +1,54 @@
+---
+name: painel
+description: Abre o painel local da OdometrIA, com o histórico de uso e o custo equivalente do Claude Code, e faz a configuração inicial (plano e retenção). Use quando pedirem "odometria", "painel de consumo", "exportar o consumo", "quanto gastei no Claude", "quanto usei de tokens", "custo por projeto", "usage dashboard", ou para a demonstração com dados inventados.
+---
+
+# OdometrIA: painel
+
+Responda no idioma de quem pediu. O script é `${CLAUDE_PLUGIN_ROOT}/scripts/odometria.py`. Rode com o
+primeiro interpretador que funcionar: `python3`, `python` ou `py` (3.9 ou mais novo). Sem nenhum, diga que
+falta o Python e pare.
+
+## Passos
+
+1. Rode `estado`. Ele mostra o plano gravado, a retenção das transcrições e a pasta dos dados.
+2. **Só se `plano` for nulo**, pergunte qual é o plano (Pro, Max 5x, Max 20x, ou API paga por uso) e grave
+   com `config --plano pro|max5|max20|api`. Se a pessoa paga outro valor, some `--mensalidade N` (em US$).
+3. **Só se o `plano` era nulo no passo 1 e `retencao_dias` for menor que 90**, explique: o Claude Code apaga transcrições
+   depois desse prazo. O plugin guarda os números do que já coletou, mas perde o que for apagado antes de
+   uma coleta, o que acontece em quem fica muito tempo sem abrir uma sessão. Ofereça subir `cleanupPeriodDays`
+   para 90. Diga que as conversas passam a ocupar disco por mais tempo.
+   **Somente com um sim explícito**, rode `retencao --dias 90`. O comando muda só essa chave, guarda uma cópia
+   do arquivo antes e não altera nada se o arquivo tiver defeito. Nunca edite o `settings.json` à mão.
+4. Rode `abrir`. Informe o caminho do painel e, em duas linhas, o que o resumo da coleta mostrou.
+
+Para a demonstração (dados inventados, bom para mostrar a tela a outra pessoa), rode `demo`.
+
+## Ao explicar o número
+
+- É o preço de API do que foi usado. Não é a fatura, e quem tem assinatura não paga esse valor.
+- Só conta o que está nas transcrições desta máquina. O cartão de conferência no painel mostra a distância
+  para o contador do próprio Claude Code.
+- A base e o painel têm nomes de pasta e títulos de sessão. Avise antes de a pessoa compartilhar o arquivo.
+
+## Exportar
+
+Para levar os dados a outra ferramenta, rode `exportar` (uma linha por chamada). Opções: `--formato csv|json`,
+`--desde` e `--ate` (AAAA-MM-DD, inclusive), `--saida caminho`, `--ocultar` e `--planilha`. Se a pessoa
+escreve em português e não nomeia outra ferramenta, use `--planilha` (separador `;`, vírgula decimal e acentos
+certos, para o Excel em português). Informe o caminho do arquivo e
+quantas linhas saíram. Se a pessoa disser que vai enviar o arquivo a alguém, ofereça `--ocultar` antes: ele
+troca nomes por códigos e tira títulos e caminhos, mas datas e volumes continuam. Para um resumo pronto por
+dia e projeto, o botão "Exportar CSV" do painel basta.
+
+## Moeda
+
+O painel mostra os valores em US$, R$ ou pesos (MXN, ARS, CLP, COP) pelo seletor **Moeda**. A cotação vem
+sugerida (PTAX do Banco Central para o real, ExchangeRate-API para os pesos) e a pessoa pode editar o campo.
+A busca roda uma vez por dia; se falhar, tenta de novo depois de 6 h.
+Os preços oficiais são em US$; a exportação pelo comando continua em US$.
+
+## Agrupamento
+
+Por padrão, o projeto é a raiz do repositório (ou a pasta) e o subprojeto é a primeira pasta abaixo. Se a
+pessoa quiser outro agrupamento, siga `references/agrupamento.md`.

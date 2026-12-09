@@ -1,0 +1,131 @@
+# OdometrIA para Claude Code
+
+Primeira peça da OdometrIA, medição de uso de IA.
+
+**Rodou, ficou registrado.** O histórico de uso do Claude Code que fica no seu computador. Mostra quanto o seu
+uso custaria ao preço de API, por projeto, modelo, sessão, subagente, skill e advisor, e mostra a distância
+entre a soma dele e o custo que o próprio Claude Code gravou.
+
+*English summary at the end.*
+
+![Painel com dados simulados](docs/painel-claro.png)
+
+## Por que existe
+
+- O Claude Code apaga as transcrições depois de um prazo (`cleanupPeriodDays`, 30 dias por padrão). O
+  plugin copia os números para uma base local, que não expira, a cada abertura e fechamento de sessão.
+- O consumo do advisor vem separado dentro de cada mensagem, fora do total dela. O plugin conta os dois.
+- Nenhum painel feito a partir das transcrições enxerga tudo. Este compara, na sua máquina, a própria soma
+  com o custo que o Claude Code gravou, e mostra a distância.
+
+## Instalar
+
+Precisa de Python 3.9 ou mais novo (só a biblioteca padrão). No Windows, precisa também do Git Bash.
+Testado até agora no Windows, com Python 3.14 e 3.15; os testes automáticos também passam no Linux com Python 3.9.
+
+```
+/plugin marketplace add agilit-br/odometria
+/plugin install odometria@odometria
+```
+
+Abra uma sessão nova e peça:
+
+```
+/odometria:painel
+```
+
+A coleta já começa na primeira sessão depois de instalar e roda em segundo plano, ao abrir e ao fechar.
+Se uma sessão terminar sem isso (queda, computador desligado), ela entra na próxima coleta, desde que a
+transcrição ainda exista. Se passar mais que o prazo de retenção sem nenhuma, o painel marca o período
+como incompleto.
+
+## O que dá para fazer
+
+| Pedido | Resultado |
+|---|---|
+| `/odometria:painel` | configura o plano na primeira vez e abre o painel |
+| "mostra o painel de demonstração" | o mesmo painel com dados inventados |
+| `/odometria:tema` | veste o painel com as suas cores e a sua fonte |
+| "agrupa o painel por cliente" | regras próprias de agrupamento |
+
+O painel tem português e inglês, modo claro e escuro, filtro por mês e três frases no topo dizendo onde foi
+o consumo.
+
+## Levar os dados para outra ferramenta
+
+**No painel**, o botão "Exportar CSV" baixa os totais do período escolhido, por dia, projeto, modelo, origem,
+skill e agente. Em português sai com `;` e vírgula decimal, para abrir direto na planilha; em inglês, com `,`.
+
+**Pelo chat** ("exporta os dados da OdometrIA") ou pela linha de comando, sai uma linha por chamada:
+
+```
+python scripts/odometria.py exportar [--formato csv|json] [--desde AAAA-MM-DD] [--ate AAAA-MM-DD] [--ocultar] [--planilha]
+```
+
+`--planilha` grava o CSV com `;`, vírgula decimal e acentos certos, para abrir no Excel em português. O arquivo
+vai para a pasta de dados, a menos que você use `--saida`. Instalado pelo marketplace, o script fica na pasta
+do plugin; pelo chat você não precisa saber onde.
+
+**Nomes ocultos** (caixa no painel ou `--ocultar`): projeto, pasta, sessão, skill e agente viram códigos, e
+título, caminho, plugin e servidor MCP saem do arquivo. Isso esconde nomes, mas não torna o arquivo anônimo:
+datas e volumes continuam lá.
+
+**Direto na base.** `consumo.db` é SQLite. A tabela `chamadas` tem uma linha por chamada: `ts`, `dia`,
+`sessao`, `cwd`, `modelo`, `origem`, `entrada`, `saida`, `cache_lido`, `cache_5m`, `cache_1h`, `buscas`,
+`velocidade`, `geo`, `skill`, `agente`, `plugin`, `mcp` e `custo`. Os títulos estão em `sessoes`. Abra só
+para leitura: o agrupamento por projeto é calculado na hora e não está gravado ali.
+
+## O que o número é
+
+É quanto o seu uso custaria ao preço de API. **Não é a sua fatura.** Quem paga assinatura não paga esse valor.
+
+Limites que vale saber antes de confiar:
+
+- Só conta esta máquina, e só o que está nas transcrições. O cartão de conferência mostra a diferença para o
+  contador do Claude Code, que varia por modelo.
+- O que a limpeza apagou antes da primeira coleta não volta. Os meses afetados aparecem como incompletos.
+- Os preços vêm de uma tabela no plugin ([scripts/precos.json](scripts/precos.json)), com a data de leitura.
+  Depois de 60 dias o painel avisa. Um `precos.json` na pasta de dados vence o do plugin.
+- O formato das transcrições não é uma interface pública e pode mudar. O painel avisa quando deixa de
+  entender linhas.
+
+## Privacidade
+
+- Nada do seu uso sai do seu computador. Não há telemetria, e a página não faz requisição de rede.
+- A única conexão é a busca da cotação do dólar, uma vez por dia (se falhar, tenta de novo depois de 6 h),
+  para ver o painel em reais ou em pesos: a
+  PTAX do Banco Central (`olinda.bcb.gov.br`) e a ExchangeRate-API (`open.er-api.com`). Ela não envia nenhum
+  dado seu. Para desligar, ponha `"cotacao": false` no `config.json` ou defina `ODOMETRIA_SEM_REDE` com
+  qualquer valor que não seja vazio nem `0` (por exemplo, `1`); o campo de cotação do painel continua
+  aceitando o valor digitado.
+- A base guarda números, o caminho completo das pastas e dos arquivos de transcrição, título de sessão, nomes
+  de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Não guarda o texto
+  de pedidos nem de respostas.
+- Por isso o painel pode revelar nome de cliente ou assunto. Confira antes de compartilhar; para mostrar a
+  tela, use a demonstração.
+
+## Onde ficam os dados
+
+Em `~/.odometria/` (ou na pasta da variável `ODOMETRIA_DIR`). Fica fora da pasta do plugin de propósito:
+desinstalar não apaga o seu histórico. Para apagar tudo, remova essa pasta.
+
+## Desenvolver
+
+```
+python -m unittest discover -s tests
+python scripts/odometria.py demo
+```
+
+## English
+
+OdometrIA (odômetro, "odometer", ending in IA, Portuguese for AI) is a family of AI usage tools; this Claude Code plugin is the first one. It keeps a durable, local history of your usage and renders a
+single-file dashboard: API-equivalent cost by project, model, session, subagent, skill and advisor. It keeps
+the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
+Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
+BRL and peso views, which can be turned off. The dashboard has
+an English view. Commands: `/odometria:painel` and `/odometria:tema`.
+
+## Autoria
+
+Feito por Jonas R. Pacheco (AGILIT). Licença MIT. Projeto independente, sem vínculo com a Anthropic. Claude e
+Claude Code são marcas da Anthropic.

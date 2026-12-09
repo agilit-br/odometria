@@ -1,0 +1,213 @@
+{
+  "fonte": "https://platform.claude.com/docs/en/about-claude/pricing",
+  "lido_em": "2026-12-07",
+  "unidade": "US$ por milhão de tokens",
+  "web_search_por_mil": 10,
+  "multiplicador_geo_us": 1.1,
+  "modelos": {
+    "claude-fable-5-2": [
+      {
+        "desde": "2000-01-01",
+        "input": 8,
+        "cw5": 10,
+        "cw1h": 16,
+        "read": 0.2,
+        "output": 40,
+        "fast": {
+          "input": 16,
+          "output": 80
+        }
+      }
+    ],
+    "claude-mythos-5-2": [
+      {
+        "desde": "2000-01-01",
+        "input": 8,
+        "cw5": 10,
+        "cw1h": 16,
+        "read": 0.2,
+        "output": 40,
+        "fast": {
+          "input": 16,
+          "output": 80
+        }
+      }
+    ],
+    "claude-fable-5-1": [
+      {
+        "desde": "2000-01-01",
+        "input": 10,
+        "cw5": 12.5,
+        "cw1h": 20,
+        "read": 0.25,
+        "output": 50
+      }
+    ],
+    "claude-mythos-5-1": [
+      {
+        "desde": "2000-01-01",
+        "input": 10,
+        "cw5": 12.5,
+        "cw1h": 20,
+        "read": 0.25,
+        "output": 50
+      }
+    ],
+    "claude-fable-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 10,
+        "cw5": 12.5,
+        "cw1h": 20,
+        "read": 1.0,
+        "output": 50
+      }
+    ],
+    "claude-mythos-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 10,
+        "cw5": 12.5,
+        "cw1h": 20,
+        "read": 1.0,
+        "output": 50
+      }
+    ],
+    "claude-opus-5-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 4,
+        "cw5": 5,
+        "cw1h": 8,
+        "read": 0.2,
+        "output": 20,
+        "fast": {
+          "input": 8,
+          "output": 40
+        }
+      }
+    ],
+    "claude-opus-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 5,
+        "cw5": 6.25,
+        "cw1h": 10,
+        "read": 0.5,
+        "output": 25,
+        "fast": {
+          "input": 10,
+          "output": 50
+        }
+      }
+    ],
+    "claude-opus-4-8": [
+      {
+        "desde": "2000-01-01",
+        "input": 5,
+        "cw5": 6.25,
+        "cw1h": 10,
+        "read": 0.5,
+        "output": 25
+      }
+    ],
+    "claude-opus-4-7": [
+      {
+        "desde": "2000-01-01",
+        "input": 5,
+        "cw5": 6.25,
+        "cw1h": 10,
+        "read": 0.5,
+        "output": 25
+      }
+    ],
+    "claude-opus-4-6": [
+      {
+        "desde": "2000-01-01",
+        "input": 5,
+        "cw5": 6.25,
+        "cw1h": 10,
+        "read": 0.5,
+        "output": 25
+      }
+    ],
+    "claude-opus-4-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 5,
+        "cw5": 6.25,
+        "cw1h": 10,
+        "read": 0.5,
+        "output": 25
+      }
+    ],
+    "claude-sonnet-5-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 2,
+        "cw5": 2.5,
+        "cw1h": 4,
+        "read": 0.1,
+        "output": 10
+      }
+    ],
+    "claude-sonnet-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 2,
+        "cw5": 2.5,
+        "cw1h": 4,
+        "read": 0.2,
+        "output": 10
+      }
+    ],
+    "claude-sonnet-4-6": [
+      {
+        "desde": "2000-01-01",
+        "input": 3,
+        "cw5": 3.75,
+        "cw1h": 6,
+        "read": 0.3,
+        "output": 15
+      }
+    ],
+    "claude-sonnet-4-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 3,
+        "cw5": 3.75,
+        "cw1h": 6,
+        "read": 0.3,
+        "output": 15
+      }
+    ],
+    "claude-haiku-5-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 0.1,
+        "cw5": 0.125,
+        "cw1h": 0.2,
+        "read": 0.01,
+        "output": 0.5,
+        "longo": {
+          "acima_de": 100000,
+          "input": 0.5,
+          "cw5": 0.625,
+          "cw1h": 1,
+          "read": 0.05,
+          "output": 2.5
+        }
+      }
+    ],
+    "claude-haiku-4-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 1,
+        "cw5": 1.25,
+        "cw1h": 2,
+        "read": 0.1,
+        "output": 5
+      }
+    ]
+  }
+}

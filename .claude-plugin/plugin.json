@@ -1,0 +1,26 @@
+{
+  "name": "odometria",
+  "version": "1.0.0",
+  "description": "Histórico durável de uso e custo equivalente do Claude Code, em um painel local. Local usage history and API-equivalent cost dashboard for Claude Code.",
+  "author": {
+    "name": "Jonas R. Pacheco (AGILIT)",
+    "url": "https://github.com/jonasrpacheco86"
+  },
+  "homepage": "https://github.com/agilit-br/odometria",
+  "repository": "https://github.com/agilit-br/odometria",
+  "license": "MIT",
+  "keywords": [
+    "usage",
+    "cost",
+    "tokens",
+    "dashboard",
+    "finops",
+    "pt-br"
+  ],
+  "network": {
+    "hosts": [
+      "olinda.bcb.gov.br",
+      "open.er-api.com"
+    ]
+  }
+}

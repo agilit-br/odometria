@@ -1,0 +1,6 @@
+{
+  "name": "odometria",
+  "owner": { "name": "Jonas R. Pacheco (AGILIT)" },
+  "description": "OdometrIA, medição de uso de IA. Primeira peça: o histórico de uso do Claude Code que fica no seu computador.",
+  "plugins": [{ "name": "odometria", "source": "./" }]
+}

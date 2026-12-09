@@ -1,0 +1,31 @@
+{
+  "description": "Ao abrir e ao fechar uma sessão, dispara a coleta da OdometrIA em um processo separado.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "async": true,
+            "timeout": 30,
+            "command": "for p in python3 python py; do \"$p\" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 && exec \"$p\" \"${CLAUDE_PLUGIN_ROOT}/scripts/odometria.py\" gatilho; done; echo '{\"systemMessage\": \"OdometrIA: não achei Python 3.9 ou mais novo. Nada foi coletado.\"}'"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "for p in python3 python py; do \"$p\" -c 'import sys; sys.exit(sys.version_info < (3, 9))' >/dev/null 2>&1 && exec \"$p\" \"${CLAUDE_PLUGIN_ROOT}/scripts/odometria.py\" gatilho; done; echo '{\"systemMessage\": \"OdometrIA: não achei Python 3.9 ou mais novo. Nada foi coletado.\"}'"
+          }
+        ]
+      }
+    ]
+  }
+}

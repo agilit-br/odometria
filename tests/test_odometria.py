@@ -709,6 +709,33 @@ class Robustez(Base):
         db.commit(); db.close()
         self.assertIsNone(painel.montar(self.dados)["conferencia"])
 
+class Esquema(Base):
+    def test_base_nova_nasce_na_ultima_versao_com_id(self):
+        db = coletar.abrir_base(self.dados)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], len(coletar.MIGRACOES))
+        primeiro = coletar.meta(db, "instalacao_id")
+        db.close()
+        self.assertRegex(primeiro, r"^[0-9a-f]{32}$")
+        db = coletar.abrir_base(self.dados)
+        self.assertEqual(coletar.meta(db, "instalacao_id"), primeiro)  # sorteado uma vez só
+        db.close()
+
+    def test_base_antiga_e_migrada_sem_perder_dado(self):
+        import sqlite3
+        db = sqlite3.connect(self.dados / "consumo.db")  # como a 1.ª versão: coletas sem alertas, user_version 0
+        db.execute("CREATE TABLE coletas(ts TEXT, arquivos INTEGER, chamadas INTEGER, novas INTEGER, "
+                   "linhas_ruins INTEGER, divergencias INTEGER, sem_preco INTEGER)")
+        db.execute("INSERT INTO coletas VALUES('2026-12-01T10:00:00', 1, 2, 2, 0, 0, 0)")
+        db.commit(); db.close()
+        db = coletar.abrir_base(self.dados)
+        self.assertIn("alertas", coletar._colunas(db, "coletas"))
+        self.assertEqual(db.execute("SELECT COUNT(*) FROM coletas").fetchone()[0], 1)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], len(coletar.MIGRACOES))
+        db.close()
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()  # a coleta grava em coletas, com a coluna nova
+        self.assertEqual(self.consulta("SELECT COUNT(*) FROM coletas")[0][0], 2)
+
 POSIX = unittest.skipUnless(os.name == "posix", "permissão de arquivo só em Linux e macOS")
 
 

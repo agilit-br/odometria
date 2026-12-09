@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import time
+import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -248,6 +249,17 @@ def trava(dados, expira=900):
             caminho.unlink()
 
 
+def _colunas(db, tabela):
+    return [c[1] for c in db.execute(f"PRAGMA table_info({tabela})")]
+
+
+# Mudança de esquema entra aqui, nunca só no ESQUEMA: a posição na lista é o user_version da base.
+# Cada passo confere antes de mudar, porque o ESQUEMA de uma base nova já pode trazer a coluna.
+MIGRACOES = [
+    lambda db: "alertas" in _colunas(db, "coletas") or db.execute("ALTER TABLE coletas ADD COLUMN alertas TEXT"),
+]
+
+
 def abrir_base(dados):
     for nome in ("consumo.db", "consumo.db-wal", "consumo.db-shm", "coleta.log"):  # antes do WAL copiar a permissão
         if (Path(dados) / nome).exists():
@@ -255,8 +267,14 @@ def abrir_base(dados):
     db = sqlite3.connect(Path(dados) / "consumo.db", timeout=30)
     db.execute("PRAGMA journal_mode=WAL")  # quem lê não espera quem está coletando
     db.executescript(ESQUEMA)
-    if "alertas" not in [c[1] for c in db.execute("PRAGMA table_info(coletas)")]:
-        db.execute("ALTER TABLE coletas ADD COLUMN alertas TEXT")
+    db.execute("BEGIN IMMEDIATE")  # dois processos abrindo a base ao mesmo tempo não migram duas vezes
+    versao = db.execute("PRAGMA user_version").fetchone()[0]
+    for numero, migrar in enumerate(MIGRACOES[versao:], versao + 1):
+        migrar(db)
+        db.execute(f"PRAGMA user_version={numero}")
+    if meta(db, "instalacao_id") is None:  # sorteado, sem nada da máquina nem da pessoa; não sai da base
+        meta(db, "instalacao_id", uuid.uuid4().hex)
+    db.commit()
     return db
 
 

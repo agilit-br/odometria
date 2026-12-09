@@ -78,6 +78,17 @@ def configurar(a):
     print(json.dumps(cfg, ensure_ascii=False))
 
 
+def instalacao(dados):
+    """Identificador sorteado da base, para costurar dados no futuro; não sai do computador."""
+    if not (dados / "consumo.db").exists():
+        return None
+    db = coletar.abrir_base(dados)
+    try:
+        return coletar.meta(db, "instalacao_id")
+    finally:
+        db.close()
+
+
 def estado():
     dados = comum.pasta_dados()
     cfg = comum.configuracao(dados)
@@ -88,6 +99,7 @@ def estado():
         "retencao_dias": comum.retencao_dias(),
         "settings": (comum.pasta_claude() / "settings.json").as_posix(),
         "tem_base": (dados / "consumo.db").exists(),
+        "instalacao": instalacao(dados),
         "tema": (dados / "tema.css").as_posix(),
     }, ensure_ascii=False, indent=2))
 

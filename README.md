@@ -112,7 +112,8 @@ Limites que vale saber antes de confiar:
   qualquer valor que não seja vazio nem `0` (por exemplo, `1`); o campo de cotação do painel continua
   aceitando o valor digitado.
 - A base guarda números, o caminho completo das pastas e dos arquivos de transcrição, título de sessão, nomes
-  de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Não guarda o texto
+  de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Guarda também um
+  identificador sorteado da instalação, que não vem da máquina nem de você e não sai da base. Não guarda o texto
   de pedidos nem de respostas.
 - Por isso o painel pode revelar nome de cliente ou assunto. Confira antes de compartilhar; para mostrar a
   tela, use a demonstração.

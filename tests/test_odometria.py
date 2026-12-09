@@ -13,6 +13,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from odm import coletar, comum, cotacao, demo, exportar, painel, tema  # noqa: E402
+import odometria  # noqa: E402
 
 PRECOS = comum.ler_json(comum.SCRIPTS / "precos.json", None)
 
@@ -259,6 +260,9 @@ def respostas(url):
     return PTAX if "olinda" in url else ERAPI
 
 
+LIGADA = {"cotacao": True}
+
+
 class Cotacao(Base):
     def setUp(self):
         super().setUp()
@@ -267,7 +271,7 @@ class Cotacao(Base):
 
     def test_le_ptax_de_fechamento_e_os_pesos(self):
         with mock.patch.object(cotacao, "_baixar", respostas):
-            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, self.agora), [])
         m = cotacao.para_painel(self.dados)
         self.assertEqual(m["BRL"], {"valor": 5.6706, "data": "2026-12-07", "fonte": "ptax"})
         self.assertEqual(sorted(m), ["ARS", "BRL", "CLP", "COP", "MXN"])
@@ -275,28 +279,28 @@ class Cotacao(Base):
 
     def test_uma_vez_por_dia(self):
         with mock.patch.object(cotacao, "_baixar", respostas):
-            cotacao.buscar(self.dados, {}, self.agora)
+            cotacao.buscar(self.dados, LIGADA, self.agora)
         with mock.patch.object(cotacao, "_baixar", side_effect=AssertionError("não devia buscar")):
-            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora.replace(hour=18)), [])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, self.agora.replace(hour=18)), [])
 
     def test_falha_de_rede_mantem_a_anterior_e_espera_para_tentar(self):
         with mock.patch.object(cotacao, "_baixar", respostas):
-            cotacao.buscar(self.dados, {}, self.agora)
+            cotacao.buscar(self.dados, LIGADA, self.agora)
         amanha = self.agora + __import__("datetime").timedelta(days=1)
         with mock.patch.object(cotacao, "_baixar", side_effect=OSError("sem rede")):
-            self.assertEqual(cotacao.buscar(self.dados, {}, amanha), ["ptax", "erapi"])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, amanha), ["ptax", "erapi"])
         self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
         baixar = mock.Mock(side_effect=OSError("sem rede"))
         with mock.patch.object(cotacao, "_baixar", baixar):
-            self.assertEqual(cotacao.buscar(self.dados, {}, amanha.replace(hour=amanha.hour + 1)), [])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, amanha.replace(hour=amanha.hour + 1)), [])
             self.assertEqual(baixar.call_count, 0)  # 1 h depois da falha: espera
-            cotacao.buscar(self.dados, {}, amanha.replace(hour=amanha.hour + 7))
+            cotacao.buscar(self.dados, LIGADA, amanha.replace(hour=amanha.hour + 7))
             self.assertEqual(baixar.call_count, 2)  # 7 h depois: tenta as duas fontes de novo
 
     def test_resposta_estranha_nao_entra(self):
         ruim = dict(ERAPI, rates={"MXN": -1, "ARS": "x"})
         with mock.patch.object(cotacao, "_baixar", lambda u: PTAX if "olinda" in u else ruim):
-            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), ["erapi"])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, self.agora), ["erapi"])
         self.assertEqual(sorted(cotacao.para_painel(self.dados)), ["BRL"])
 
     def test_desligada_nao_usa_a_rede(self):
@@ -304,25 +308,25 @@ class Cotacao(Base):
         with mock.patch.object(cotacao, "_baixar", baixar):
             cotacao.buscar(self.dados, {"cotacao": False}, self.agora)
             os.environ["ODOMETRIA_SEM_REDE"] = "1"
-            cotacao.buscar(self.dados, {}, self.agora)
+            cotacao.buscar(self.dados, LIGADA, self.agora)
         self.assertEqual(baixar.call_count, 0)
         self.assertFalse((self.dados / "cotacoes.json").exists())
 
     def test_variavel_sem_rede_desliga_com_qualquer_valor(self):
         for valor, desliga in (("1", True), ("true", True), ("yes", True), ("0", False), ("", False)):
             os.environ["ODOMETRIA_SEM_REDE"] = valor
-            self.assertEqual(cotacao.desligada({}), desliga, repr(valor))
+            self.assertEqual(cotacao.desligada(LIGADA), desliga, repr(valor))
 
     def test_moedas_em_lista_nao_trava_a_atualizacao(self):
         (self.dados / "cotacoes.json").write_text(json.dumps({"moedas": [1, 2]}), "utf-8")
         with mock.patch.object(cotacao, "_baixar", respostas):
-            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, self.agora), [])
         self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
 
     def test_tentativa_com_data_futura_nao_trava_a_busca(self):
         (self.dados / "cotacoes.json").write_text(json.dumps({"moedas": {}, "tentado_em": "2027-01-01T00:00:00"}), "utf-8")
         with mock.patch.object(cotacao, "_baixar", respostas):
-            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+            self.assertEqual(cotacao.buscar(self.dados, LIGADA, self.agora), [])
         self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
 
     def test_config_com_defeito_nao_religa_a_rede(self):
@@ -342,6 +346,29 @@ class Cotacao(Base):
                 cotacao.buscar(self.dados, comum.configuracao(self.dados), self.agora)
             self.assertEqual(baixar.call_count, 0, valor)
             self.assertTrue(any("cotacao" in e for e in comum.configuracao(self.dados)["erros"]), valor)
+
+    def test_instalacao_nova_nao_busca_antes_da_pergunta(self):
+        os.environ["ODOMETRIA_DIR"] = str(self.dados)
+        with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):
+            odometria.cotar()  # é o que o gancho roda logo depois de instalar
+        self.assertFalse((self.dados / "cotacoes.json").exists())
+        self.assertEqual(cotacao.situacao({}), "nao_perguntada")
+
+    def test_quem_ja_tinha_plano_continua_buscando(self):
+        self.assertEqual(cotacao.situacao({"plano": "max5"}), "ligada")
+        self.assertEqual(cotacao.situacao({"plano": "max5", "cotacao": False}), "desligada")
+        self.assertEqual(cotacao.situacao({"cotacao": True}), "ligada")
+
+    def test_primeira_configuracao_grava_plano_e_cotacao_juntos(self):
+        import subprocess
+        r = subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "config", "--plano", "pro",
+                            "--cotacao", "nao"], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        cfg = json.loads((self.dados / "config.json").read_text("utf-8"))
+        self.assertEqual((cfg["plano"]["nome"], cfg["cotacao"]), ("Pro", False))
+        r = subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "estado"], capture_output=True,
+                           text=True, encoding="utf-8", env=dict(os.environ))
+        self.assertEqual(json.loads(r.stdout)["cotacao"], "desligada")
 
     def test_demonstracao_nao_usa_a_rede(self):
         with mock.patch("urllib.request.urlopen", side_effect=AssertionError("usou a rede")):

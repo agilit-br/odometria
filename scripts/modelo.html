@@ -180,7 +180,7 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   quando:"Quando",arquivos:"Arquivos",novas:"Chamadas novas",ilegiveis:"Linhas ilegíveis",divergencias:"Divergências",semPrecoCol:"Sem preço",alertasCol:"Alertas",semColeta:"Nenhuma coleta ainda.",
   tConfig:"Configuração",item:"Item",valor:"Valor",cfgPlano:"Plano",cfgDados:"Pasta de dados",cfgRetencao:"Retenção das transcrições",cfgPrecos:"Tabela de preços",cfgCotacao:"Busca da cotação",cfgTema:"Tema",
   planoValor:(n,v)=>v?`${n}, ${v}/mês`:n,diasN:n=>`${n} dias`,precosValor:(d,n)=>`lida em ${d} (${n} dias)`,
-  cotDesligada:"desligada",cotBuscada:d=>`ligada; última busca em ${d}`,cotSemBusca:"ligada; ainda sem busca",cotFalhou:d=>` · a tentativa de ${d} falhou`,cotSimulada:"simulada (demonstração)",
+  cotDesligada:"desligada",cotNaoPerguntada:"desligada até você responder no /odometria:painel",cotBuscada:d=>`ligada; última busca em ${d}`,cotSemBusca:"ligada; ainda sem busca",cotFalhou:d=>` · a tentativa de ${d} falhou`,cotSimulada:"simulada (demonstração)",
   temaPadrao:"padrão",temaSeu:"o seu (tema.css)",temaRecusadoCurto:"o seu foi recusado; vale o padrão",
   tAjustes:"Ajustes",notaAjustes:"A página não altera nada. Copie o pedido e cole no Claude Code (ou o comando no terminal).",tSempre:"Sempre disponíveis",
   nadaAjustar:"Nada a ajustar.",copiar:"Copiar",copiado:"Copiado",
@@ -236,7 +236,7 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   quando:"When",arquivos:"Files",novas:"New calls",ilegiveis:"Unreadable lines",divergencias:"Mismatches",semPrecoCol:"No price",alertasCol:"Alerts",semColeta:"No collection yet.",
   tConfig:"Settings",item:"Item",valor:"Value",cfgPlano:"Plan",cfgDados:"Data folder",cfgRetencao:"Transcript retention",cfgPrecos:"Price table",cfgCotacao:"Exchange-rate fetch",cfgTema:"Theme",
   planoValor:(n,v)=>v?`${n}, ${v}/month`:n,diasN:n=>`${n} days`,precosValor:(d,n)=>`read on ${d} (${n} days)`,
-  cotDesligada:"off",cotBuscada:d=>`on; last fetched on ${d}`,cotSemBusca:"on; not fetched yet",cotFalhou:d=>` · the attempt on ${d} failed`,cotSimulada:"simulated (demo)",
+  cotDesligada:"off",cotNaoPerguntada:"off until you answer in /odometria:painel",cotBuscada:d=>`on; last fetched on ${d}`,cotSemBusca:"on; not fetched yet",cotFalhou:d=>` · the attempt on ${d} failed`,cotSimulada:"simulated (demo)",
   temaPadrao:"default",temaSeu:"yours (tema.css)",temaRecusadoCurto:"yours was rejected; default applies",
   tAjustes:"Adjustments",notaAjustes:"This page changes nothing. Copy the request and paste it into Claude Code (or the command into a terminal).",tSempre:"Always available",
   nadaAjustar:"Nothing to adjust.",copiar:"Copy",copiado:"Copied",
@@ -476,7 +476,7 @@ function diagnostico(){
     g.coletas.map(k=>[k.ts.replace("T"," ").slice(0,16),num(k.arquivos),num(k.novas),num(k.linhas_ruins),num(k.divergencias),num(k.sem_preco),num(alertas(k.alertas))]),[0]);
   else $("tab-coletas").replaceChildren(el("div",{class:"fraco"},t.semColeta));
   const q=g.cotacao, falhou=q.tentado_em&&q.tentado_em.slice(0,10)!==q.buscado_em;
-  const cot=D.demo?t.cotSimulada:q.desligada?t.cotDesligada:(q.buscado_em?t.cotBuscada(dataLonga(q.buscado_em)):t.cotSemBusca)+(!q.desligada&&falhou?t.cotFalhou(dataLonga(q.tentado_em.slice(0,10))):"");
+  const cot=D.demo?t.cotSimulada:q.nao_perguntada?t.cotNaoPerguntada:q.desligada?t.cotDesligada:(q.buscado_em?t.cotBuscada(dataLonga(q.buscado_em)):t.cotSemBusca)+(!q.desligada&&falhou?t.cotFalhou(dataLonga(q.tentado_em.slice(0,10))):"");
   tabela("tab-config",[t.item,t.valor],[
     [t.cfgPlano,pl?t.planoValor(pl.nome,pl.mensalidade_usd?dinheiro(pl.mensalidade_usd):""):t.semPlano],
     [t.cfgDados,g.dados],[t.cfgRetencao,t.diasN(num(g.retencao))],

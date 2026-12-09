@@ -250,6 +250,7 @@ def montar(dados):
             "erros_config": cfg["erros"],
             "erros_precos": precos["erros"],
             "cotacao": {"desligada": config_ilegivel or cotacao.desligada(cfg),
+                        "nao_perguntada": not config_ilegivel and cotacao.situacao(cfg) == "nao_perguntada",
                         "buscado_em": data_ou_nada(estado_cotacao.get("buscado_em")),
                         "tentado_em": data_ou_nada(estado_cotacao.get("tentado_em"))},
         },

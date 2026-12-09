@@ -100,6 +100,8 @@ def estado():
         "settings": (comum.pasta_claude() / "settings.json").as_posix(),
         "tem_base": (dados / "consumo.db").exists(),
         "instalacao": instalacao(dados),
+        "cotacao": cotacao.situacao(cfg),
+        "sem_rede": os.environ.get("ODOMETRIA_SEM_REDE", "").strip() not in ("", "0"),
         "tema": (dados / "tema.css").as_posix(),
     }, ensure_ascii=False, indent=2))
 

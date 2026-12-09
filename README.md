@@ -108,9 +108,12 @@ Limites que vale saber antes de confiar:
 - A única conexão é a busca da cotação do dólar, uma vez por dia (se falhar, tenta de novo depois de 6 h),
   para ver o painel em reais ou em pesos: a
   PTAX do Banco Central (`olinda.bcb.gov.br`) e a ExchangeRate-API (`open.er-api.com`). Ela não envia nenhum
-  dado de uso; como toda requisição, revela a esses dois serviços o seu endereço IP e o dia da busca. Para desligar, ponha `"cotacao": false` no `config.json` ou defina `ODOMETRIA_SEM_REDE` com
-  qualquer valor que não seja vazio nem `0` (por exemplo, `1`); o campo de cotação do painel continua
-  aceitando o valor digitado.
+  dado de uso; como toda requisição, revela a esses dois serviços o seu endereço IP e o dia da busca.
+  Numa instalação nova, a busca fica desligada até você responder: o `/odometria:painel` pergunta na primeira
+  vez, junto com o plano. Instalações que já tinham o plano gravado antes da versão 1.1.1 continuam buscando.
+  Para desligar depois, use `config --cotacao nao`, ponha `"cotacao": false` no `config.json` ou defina
+  `ODOMETRIA_SEM_REDE` com qualquer valor que não seja vazio nem `0` (por exemplo, `1`). O campo de cotação do
+  painel continua aceitando o valor digitado.
 - A base guarda números, o caminho completo das pastas e dos arquivos de transcrição, título de sessão, nomes
   de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Guarda também um
   identificador sorteado da instalação, que não vem da máquina nem de você e não sai da base. Não guarda o texto
@@ -145,7 +148,7 @@ com defeito não para a coleta: o painel mostra o aviso e segue com o que der.
 | Chave | Para que serve |
 |---|---|
 | `plano` | mensalidade em US$ para o cartão "Contra a mensalidade". `null` em `mensalidade_usd` para API paga por uso. Pelo comando: `config --plano pro\|max5\|max20\|api` ou `--mensalidade N` |
-| `cotacao` | `false` desliga a busca da cotação; qualquer valor que não seja `true` também desliga. Pelo comando: `config --cotacao sim\|nao` |
+| `cotacao` | `true` liga a busca da cotação; qualquer outro valor desliga. Sem a chave, a busca fica desligada enquanto o plano não estiver gravado. Pelo comando: `config --cotacao sim\|nao` |
 | `regras` | agrupamento próprio por pasta (expressão regular). A primeira regra que casar vence |
 | `inferir_cliente` | pastas onde cada subpasta é um cliente, para a regra com `"sub": "@inferir"` |
 

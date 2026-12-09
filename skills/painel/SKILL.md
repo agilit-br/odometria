@@ -12,8 +12,14 @@ falta o Python e pare.
 ## Passos
 
 1. Rode `estado`. Ele mostra o plano gravado, a retenção das transcrições e a pasta dos dados.
-2. **Só se `plano` for nulo**, pergunte qual é o plano (Pro, Max 5x, Max 20x, ou API paga por uso) e grave
-   com `config --plano pro|max5|max20|api`. Se a pessoa paga outro valor, some `--mensalidade N` (em US$).
+2. **Só se `plano` for nulo**, faça duas perguntas e grave as respostas juntas:
+   - Qual é o plano: Pro, Max 5x, Max 20x, ou API paga por uso. Se a pessoa paga outro valor, some
+     `--mensalidade N` (em US$).
+   - Se ela quer a busca da cotação, para ver o painel em reais ou pesos. Explique que a busca roda uma vez por
+     dia no Banco Central e na ExchangeRate-API, não envia dado de uso e revela a esses serviços o endereço IP e
+     o dia. Sem a busca, o painel aceita a cotação digitada.
+
+   Grave com `config --plano pro|max5|max20|api --cotacao sim|nao`. Até essa resposta, a busca fica desligada.
 3. **Só se o `plano` era nulo no passo 1 e `retencao_dias` for menor que 90**, explique: o Claude Code apaga transcrições
    depois desse prazo. O plugin guarda os números do que já coletou, mas perde o que for apagado antes de
    uma coleta, o que acontece em quem fica muito tempo sem abrir uma sessão. Ofereça subir `cleanupPeriodDays`

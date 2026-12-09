@@ -22,11 +22,18 @@ ERAPI = "https://open.er-api.com/v6/latest/USD"
 NOVA_TENTATIVA = dt.timedelta(hours=6)
 
 
+def situacao(cfg):
+    """ligada, desligada ou nao_perguntada. Instalação nova (sem plano e sem a chave) não busca nada antes de a
+    pessoa responder no /odometria:painel; quem já tinha plano gravado antes da pergunta continua buscando."""
+    if "cotacao" in cfg:  # só true liga: qualquer outro valor ("false", 0, "off") desliga
+        return "ligada" if cfg["cotacao"] is True else "desligada"
+    return "nao_perguntada" if cfg.get("plano") is None else "ligada"
+
+
 def desligada(cfg):
-    # só a ausência da chave ou true ligam a busca: qualquer outro valor ("false", 0, "off") desliga
     # a variável desliga com qualquer valor ("1", "true", "yes"), menos vazio e "0"
     sem_rede = os.environ.get("ODOMETRIA_SEM_REDE", "").strip() not in ("", "0")
-    return sem_rede or ("cotacao" in cfg and cfg["cotacao"] is not True)
+    return sem_rede or situacao(cfg) != "ligada"
 
 
 def ler(dados):

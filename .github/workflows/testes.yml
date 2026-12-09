@@ -20,9 +20,12 @@ jobs:
       # o git clone detecta o formato sozinho (repositório público, sem token)
       - name: clone
         shell: bash
+        env:
+          REPO: ${{ github.repository }}
+          REF: ${{ github.ref }}
         run: |
-          git clone --no-checkout "https://github.com/${{ github.repository }}" .
-          git fetch --depth 1 origin "${{ github.ref }}"
+          git clone --no-checkout "https://github.com/$REPO" .
+          git fetch --depth 1 origin "$REF"
           git checkout --detach FETCH_HEAD
       - uses: actions/setup-python@v5
         with:

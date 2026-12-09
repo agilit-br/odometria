@@ -746,8 +746,11 @@ class Robustez(Base):
         self.escrever("p/s.jsonl", ["[" * 200000, resposta(1, uso(), ts="0001-01-01T00:00:00Z"), resposta(2, uso())])
         self.escrever("p/t.jsonl", [resposta(3, uso(), sessao="s2")])
         self.coletar()
-        self.assertEqual(self.consulta("SELECT COUNT(*) FROM chamadas")[0][0], 2)
-        self.assertEqual(self.consulta("SELECT linhas_ruins FROM coletas")[0][0], 2)
+        # as duas chamadas normais entram; o ano 0001 vira linha ruim onde o fuso estoura (Windows) e entra
+        # onde ele converte (Linux em UTC): o que importa é que nenhuma das duas linhas para a coleta
+        normais = self.consulta("SELECT COUNT(*) FROM chamadas WHERE chave LIKE 'm2%' OR chave LIKE 'm3%'")[0][0]
+        self.assertEqual(normais, 2)
+        self.assertGreaterEqual(self.consulta("SELECT linhas_ruins FROM coletas")[0][0], 1)  # a aninhada demais
 
     def test_custo_do_claude_code_em_texto_nao_derruba_o_painel(self):
         self.escrever("p/s.jsonl", [resposta(1, uso())])

@@ -109,6 +109,67 @@ Limites que vale saber antes de confiar:
 Em `~/.odometria/` (ou na pasta da variável `ODOMETRIA_DIR`). Fica fora da pasta do plugin de propósito:
 desinstalar não apaga o seu histórico. Para apagar tudo, remova essa pasta.
 
+## Configuração
+
+Pelo chat, `/odometria:painel` e `/odometria:tema` perguntam e gravam por você. Para editar à mão, tudo fica
+na pasta de dados (`~/.odometria/`, ou a de `ODOMETRIA_DIR`; o comando `estado` mostra qual é). Um arquivo
+com defeito não para a coleta: o painel mostra o aviso e segue com o que der.
+
+**`config.json`**
+
+```json
+{
+  "plano": { "nome": "Max 5x", "mensalidade_usd": 100 },
+  "cotacao": true,
+  "regras": [
+    { "padrao": "/trabalho/clientes/([^/]+)", "area": "Clientes", "sub": "\\1" }
+  ],
+  "inferir_cliente": { "pastas": ["~/trabalho/clientes"] }
+}
+```
+
+| Chave | Para que serve |
+|---|---|
+| `plano` | mensalidade em US$ para o cartão "Contra a mensalidade". `null` em `mensalidade_usd` para API paga por uso. Pelo comando: `config --plano pro\|max5\|max20\|api` ou `--mensalidade N` |
+| `cotacao` | `false` desliga a busca da cotação; qualquer valor que não seja `true` também desliga |
+| `regras` | agrupamento próprio por pasta (expressão regular). A primeira regra que casar vence |
+| `inferir_cliente` | pastas onde cada subpasta é um cliente, para a regra com `"sub": "@inferir"` |
+
+O detalhe de `regras` e `inferir_cliente` está em
+[skills/painel/references/agrupamento.md](skills/painel/references/agrupamento.md).
+
+**`precos.json`** (opcional): vence a tabela do plugin só nos modelos que trouxer. Cada modelo tem uma lista de
+vigências, em US$ por milhão de tokens: `input`, `output`, `read` (cache lido), `cw5` e `cw1h` (cache escrito
+de 5 min e de 1 h) e `desde` (AAAA-MM-DD). Entrada incompleta é ignorada com aviso.
+
+```json
+{
+  "modelos": {
+    "claude-sonnet-5-5": [
+      {
+        "desde": "2000-01-01",
+        "input": 2,
+        "cw5": 2.5,
+        "cw1h": 4,
+        "read": 0.1,
+        "output": 10
+      }
+    ]
+  }
+}
+```
+
+**`tema.css`** (opcional): cores e fonte do painel. Use `/odometria:tema`, que confere a legibilidade e guarda
+o tema anterior para você poder desistir.
+
+**Variáveis de ambiente**
+
+| Variável | Efeito |
+|---|---|
+| `ODOMETRIA_DIR` | outra pasta de dados |
+| `ODOMETRIA_SEM_REDE` | com qualquer valor que não seja vazio nem `0`, desliga a busca da cotação |
+| `CLAUDE_CONFIG_DIR` | onde ler as transcrições, se o seu Claude Code usa outra pasta de configuração |
+
 ## Desenvolver
 
 ```
@@ -123,7 +184,7 @@ single-file dashboard: API-equivalent cost by project, model, session, subagent,
 the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
 Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
 BRL and peso views, which can be turned off. The dashboard has
-an English view. Commands: `/odometria:painel` and `/odometria:tema`.
+an English view. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
 
 ## Autoria
 

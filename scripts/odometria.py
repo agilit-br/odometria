@@ -169,7 +169,7 @@ def main():
     tm = sub.add_parser("tema", help="confere o tema.css; com uma ação, guarda ou desfaz a troca de tema")
     tm.add_argument("arquivo", nargs="?")
     acao = tm.add_mutually_exclusive_group()
-    acao.add_argument("--guardar", action="store_true", help="uma vez por conversa, antes de escrever o tema.css")
+    acao.add_argument("--guardar", action="store_true", help="no começo de cada troca de tema, antes de escrever o tema.css")
     acao.add_argument("--aprovar", action="store_true", help="a pessoa aprovou: apaga o tema guardado")
     acao.add_argument("--desistir", action="store_true", help="volta o tema guardado")
     acao.add_argument("--padrao", action="store_true", help="apaga o tema e o tema guardado")

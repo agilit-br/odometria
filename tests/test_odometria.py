@@ -632,6 +632,16 @@ class TrocaDeTema(Base):
         self.assertEqual(tema.desistir(self.dados)[0], 1)  # nada a desfazer, e nada muda
         self.assertIsNone(self.tema())
 
+    def test_segunda_troca_na_mesma_conversa_tem_volta(self):
+        self.tema(A)
+        tema.guardar(self.dados)
+        self.tema(B)
+        tema.desistir(self.dados)
+        self.assertEqual(tema.guardar(self.dados)[0], 0)  # nova troca: guarda de novo
+        self.tema(":root{--fundo:#fff0f5;--texto:#101030}")
+        tema.desistir(self.dados)
+        self.assertEqual((self.tema(), self.backup()), (A, None))
+
     def test_linha_de_comando(self):
         import subprocess
         script = str(comum.SCRIPTS / "odometria.py")

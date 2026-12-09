@@ -14,8 +14,9 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
    projeto atual ou códigos de cor colados. Se ela não indicar nada, pergunte. Não invente uma cor de marca.
    - **Claude Design:** peça que ela exporte ou copie do Claude Design o CSS (ou os códigos de cor e a fonte)
      e cole aqui. Se ela mandar só o link, peça o CSS ou os códigos de cor colados.
-2. O arquivo novo passa a valer na próxima coleta, antes mesmo de a pessoa aprovar. Por isso, uma vez por conversa,
-   antes da primeira escrita, rode `tema --guardar`. Ele guarda o tema de agora para a volta.
+2. O arquivo novo passa a valer na próxima coleta, antes mesmo de a pessoa aprovar. Por isso, no começo de cada troca
+   de tema, antes da primeira escrita, rode `tema --guardar`. Ele guarda o tema de agora para a volta. Depois de
+   `--aprovar`, `--desistir` ou `--padrao`, uma nova troca começa aqui de novo.
    - `GUARDADO`: siga.
    - `PENDENTE`: já havia um tema guardado, e nada foi alterado. Mostre à pessoa as duas linhas que o comando
      imprimiu (atual e anterior), pergunte qual é o tema dela e rode `tema --guardar --manter atual` ou

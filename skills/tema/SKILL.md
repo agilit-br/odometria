@@ -15,9 +15,15 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
    - **Claude Design:** peça que ela exporte ou copie do Claude Design o CSS (ou os códigos de cor e a fonte)
      e cole aqui. Se ela mandar só o link, peça o CSS ou os códigos de cor colados.
 2. O arquivo novo passa a valer na próxima coleta, antes mesmo de a pessoa aprovar. Por isso, antes da primeira
-   escrita desta conversa, anote se já havia um `tema.css`. Se havia, copie-o
-   para `tema.anterior.css`, mesmo que esse arquivo já exista: um backup de outra conversa não vale. Nas rodadas
-   de ajuste, não copie de novo. Escreva o `tema.css` só com estes dois blocos e estas variáveis, todas as cores em `#rrggbb`:
+   escrita desta conversa, guarde o tema de agora em `tema.anterior.css`:
+   - Se `tema.anterior.css` ainda não existe: copie o `tema.css` para ele. Se não havia `tema.css`, crie o
+     `tema.anterior.css` vazio (vazio quer dizer "tema padrão").
+   - Se `tema.anterior.css` já existe, uma conversa anterior parou antes de a pessoa aprovar ou desistir, e o
+     `tema.css` pode ser um rascunho. Não escreva por cima de nenhum dos dois. Conte isso à pessoa, mostre as
+     cores principais de cada um (backup vazio = tema padrão) e pergunte qual é o tema dela. Se for o do
+     `tema.css`, copie-o para o `tema.anterior.css`. Se for o do backup, deixe o backup como está.
+
+   Nas rodadas de ajuste, não mexa no backup. Escreva o `tema.css` só com estes dois blocos e estas variáveis, todas as cores em `#rrggbb`:
 
 ```css
 :root {
@@ -40,8 +46,8 @@ Responda no idioma de quem pediu. O destino é o `tema.css` indicado por
    não passar, diga qual, por quê, e qual tom usou no lugar.
 4. Rode `demo` para a pessoa ver o resultado com dados inventados e pergunte se ela aprova.
    - Se aprovar: apague o `tema.anterior.css` e rode `atualizar`.
-   - Se desistir: volte ao que você anotou no passo 2. Havia tema: copie o `tema.anterior.css` de volta para
-     `tema.css` e apague o backup. Não havia: apague o `tema.css`. Depois rode `atualizar`.
-   - Se pedir ajuste: volte ao passo 2, sem copiar de novo.
+   - Se desistir: volte ao tema guardado no passo 2. Backup com conteúdo: copie o `tema.anterior.css` de volta
+     para `tema.css`. Backup vazio: apague o `tema.css`. Nos dois casos, apague o backup e rode `atualizar`.
+   - Se pedir ajuste: volte ao passo 2, sem mexer no backup.
 
 Para voltar ao padrão, apague o `tema.css` (confirme antes) e rode `atualizar`.

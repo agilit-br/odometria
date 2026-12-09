@@ -79,7 +79,8 @@ def buscar(dados, cfg, agora=None):
     if atual.get("buscado_em") == agora.date().isoformat():
         return []
     try:
-        if agora - dt.datetime.fromisoformat(atual.get("tentado_em", "")) < NOVA_TENTATIVA:
+        # tentativa no futuro (relógio que adiantou e voltou) conta como nenhuma: senão a busca trava até a data
+        if dt.timedelta(0) <= agora - dt.datetime.fromisoformat(atual.get("tentado_em", "")) < NOVA_TENTATIVA:
             return []
     except (TypeError, ValueError):
         pass

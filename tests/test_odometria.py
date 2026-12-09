@@ -319,6 +319,12 @@ class Cotacao(Base):
             self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
         self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
 
+    def test_tentativa_com_data_futura_nao_trava_a_busca(self):
+        (self.dados / "cotacoes.json").write_text(json.dumps({"moedas": {}, "tentado_em": "2027-01-01T00:00:00"}), "utf-8")
+        with mock.patch.object(cotacao, "_baixar", respostas):
+            self.assertEqual(cotacao.buscar(self.dados, {}, self.agora), [])
+        self.assertEqual(cotacao.para_painel(self.dados)["BRL"]["valor"], 5.6706)
+
     def test_config_com_defeito_nao_religa_a_rede(self):
         import odometria
         (self.dados / "config.json").write_text('{"cotacao": false, "regras": [,]}', "utf-8")

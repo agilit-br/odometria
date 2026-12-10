@@ -994,6 +994,22 @@ class Indicadores(Base):
         self.assertAlmostEqual(s["usd_sub"], s["usd"] / 2, places=6)
         self.assertEqual((s["lido"], s["entrada"]), (1800, 2000))
 
+    def test_advisor_entra_na_parte_de_subagentes_e_advisor(self):
+        u = uso(iterations=[{"type": "advisor_message", "model": "claude-fable-5-2", **uso(10, 20, 0, 0)}])
+        r = self.montar([resposta(1, u)])
+        s = dict(zip(painel.SESSAO_COLUNAS, r["sessoes"][0]))
+        advisor = self.consulta("SELECT custo FROM chamadas WHERE origem = 'advisor'")[0][0]
+        self.assertGreater(advisor, 0)
+        self.assertAlmostEqual(s["usd_sub"], advisor, places=4)
+
+    def test_sessao_escolhida_leva_as_partes_de_todos_os_meses(self):
+        caras = [resposta(i, uso(sai=1000), sessao=f"s{i}", ts="2026-11-10T10:00:00Z") for i in range(50)]
+        ponte = [resposta(90, uso(sai=1), sessao="ponte", ts="2026-11-28T10:00:00Z"),
+                 resposta(91, uso(sai=5000), sessao="ponte", ts="2026-12-02T10:00:00Z")]
+        r = self.montar(caras + ponte)
+        meses = {x[0] for x in r["sessoes"] if x[6] == "ponte"}
+        self.assertEqual(meses, {"2026-11", "2026-12"})  # novembro vai junto, embora fora das 50 de lá
+
     def test_json_leva_as_50_sessoes_mais_caras_de_cada_mes(self):
         linhas = [resposta(i, uso(sai=10 * (i + 1)), sessao=f"s{i}", ts=f"2026-{m}-02T10:00:00Z")
                   for m in ("11", "12") for i in range(60)]

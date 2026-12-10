@@ -20,7 +20,8 @@ GENERICAS = {"documents", "documentos", "desktop", "downloads", "users", "home",
 COLUNAS = ("dia", "area", "sub", "inf", "modelo", "fam", "origem", "skill", "agente",
            "n", "usd", "ent", "sai", "lido", "escr")
 # Mesmo contrato para cada sessão de "sessoes" (const SESSAO_COLUNAS na página). inicio e fim: instante em
-# segundos do 1.º e do último registro da sessão naquele mês; usd_sub: parte de subagentes e advisor;
+# segundos do 1.º e do último registro da sessão naquele mês; usd_sub: parte de subagentes e advisor (tudo que não é a
+# conversa principal);
 # entrada: toda a entrada (normal, cache lido e cache escrito), para a taxa de cache.
 SESSAO_COLUNAS = ("mes", "titulo", "area", "sub", "usd", "n", "id", "inicio", "fim", "usd_sub", "lido", "entrada")
 SESSOES_POR_MES = 50
@@ -242,8 +243,13 @@ def montar(dados):
         lista.append([mes, sessoes.get(sessao, (None, {}))[0] or sessao[:8], area, sub, round(s["usd"], 4), s["n"],
                       sessao, inteiro(s["inicio"]), inteiro(s["fim"]), round(s["sub"], 4), s["lido"], s["ent"]])
     lista.sort(key=lambda x: -x[4])
-    por_mes = Counter()
-    lista = [x for x in lista if por_mes.update([x[0]]) or por_mes[x[0]] <= SESSOES_POR_MES]
+    # as 50 mais caras de cada mês, com as partes dessas sessões em todos os meses (o período "Tudo" soma inteiro)
+    por_mes, escolhidas = Counter(), set()
+    for x in lista:
+        por_mes[x[0]] += 1
+        if por_mes[x[0]] <= SESSOES_POR_MES:
+            escolhidas.add(x[6])
+    lista = [x for x in lista if x[6] in escolhidas]
 
     colunas = [c[1] for c in db.execute("PRAGMA table_info(coletas)")]
     recentes = [dict(zip(colunas, r)) for r in db.execute("SELECT * FROM coletas ORDER BY ts DESC LIMIT 10")]

@@ -25,13 +25,27 @@ def uso(sorte, escala=1.0):
             "cache_creation": {"ephemeral_5m_input_tokens": escrito, "ephemeral_1h_input_tokens": 0}}
 
 
+# horário de trabalho com pico de manhã e à tarde, alguma noite e pouco fim de semana (a grade dia × hora)
+HORAS = [0.2] * 7 + [1, 3, 6, 7, 6, 3, 2, 5, 6, 6, 5, 3, 2, 2, 1.5, 1, 0.5]
+
+
+def momento(sorte, agora, dias):
+    local = agora.astimezone()
+    while True:
+        dia = local - dt.timedelta(days=1 + sorte.randrange(dias - 1))
+        if dia.weekday() >= 5 and sorte.random() < 0.75:
+            continue
+        hora = sorte.choices(range(24), weights=HORAS)[0]
+        return dia.replace(hour=hora, minute=sorte.randrange(60)).astimezone(dt.timezone.utc)
+
+
 def escrever(pasta, dias=45, semente=7):
     sorte = random.Random(semente)
     agora = dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=5)  # nenhuma chamada no futuro
     precos = comum.ler_json(comum.SCRIPTS / "precos.json", None)
     contador = 0
     for s in range(dias * 2):
-        quando = agora - dt.timedelta(days=sorte.randrange(dias), hours=sorte.randrange(8))
+        quando = momento(sorte, agora, dias)
         nome, subs = sorte.choices(PROJETOS, weights=[5, 3, 2, 1])[0]
         sessao = f"{s:04d}demo-0000-4000-8000-{sorte.randrange(10 ** 12):012d}"
         cwd = "/demo/" + "/".join(x for x in (nome, sorte.choice(subs)) if x)

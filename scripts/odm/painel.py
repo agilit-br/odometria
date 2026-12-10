@@ -5,7 +5,7 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from . import coletar, comum, cotacao, tema
+from . import coletar, comum, cotacao, indicadores, tema
 
 FAMILIAS = tema.SERIES[:-1]  # ordem fixa = cor fixa; o resto é "outros"
 MINIMO_TOQUES = 3
@@ -19,6 +19,11 @@ GENERICAS = {"documents", "documentos", "desktop", "downloads", "users", "home",
 # (const COLUNAS) e lê as linhas pelo nome; um teste confere que as duas são iguais.
 COLUNAS = ("dia", "area", "sub", "inf", "modelo", "fam", "origem", "skill", "agente",
            "n", "usd", "ent", "sai", "lido", "escr")
+# Mesmo contrato para cada sessão de "sessoes" (const SESSAO_COLUNAS na página). inicio e fim: instante em
+# segundos do 1.º e do último registro da sessão naquele mês; usd_sub: parte de subagentes e advisor;
+# entrada: toda a entrada (normal, cache lido e cache escrito), para a taxa de cache.
+SESSAO_COLUNAS = ("mes", "titulo", "area", "sub", "usd", "n", "id", "inicio", "fim", "usd_sub", "lido", "entrada")
+SESSOES_POR_MES = 50
 
 
 def classificador(regras, erros=None):
@@ -203,26 +208,42 @@ def montar(dados):
     db.row_factory = None
     sessoes, projeto = agrupador(db, cfg)
 
-    linhas, por_sessao = defaultdict(lambda: [0] * 6), {}
-    for (dia, sessao, cwd, modelo, origem, ent, sai, lido, c5, c1, skill, agente, usd) in db.execute(
-            "SELECT dia, sessao, cwd, modelo, origem, entrada, saida, cache_lido, cache_5m, cache_1h, "
-            "skill, agente, custo FROM chamadas WHERE modelo <> '<synthetic>'"):
+    acumulador = indicadores.Acumulador(precos)
+    linhas, por_sessao, por_dia = defaultdict(lambda: [0] * 6), {}, Counter()
+    for (ts, dia, sessao, cwd, modelo, origem, ent, sai, lido, c5, c1, buscas, velocidade, geo, skill, agente,
+         usd) in db.execute(
+            "SELECT ts, dia, sessao, cwd, modelo, origem, entrada, saida, cache_lido, cache_5m, cache_1h, buscas, "
+            "velocidade, geo, skill, agente, custo FROM chamadas WHERE modelo <> '<synthetic>'"):
         area, sub, inferido = projeto(sessao, cwd)
         v = linhas[(dia, area, sub, int(inferido), modelo, familia(modelo), origem, skill or "", agente or "")]
         for i, x in enumerate((1, usd or 0, ent, sai, lido, c5 + c1)):
             v[i] += x
-        s = por_sessao.setdefault((dia[:7], sessao), {"usd": 0, "n": 0, "proj": Counter()})
+        por_dia[dia] += usd or 0
+        quando = indicadores.momento(ts)
+        acumulador.somar(dia, modelo, origem, ent, sai, lido, c5, c1, buscas, velocidade, geo, usd, quando)
+        s = por_sessao.setdefault((dia[:7], sessao), {"usd": 0, "n": 0, "proj": Counter(), "inicio": None,
+                                                      "fim": None, "sub": 0, "lido": 0, "ent": 0})
         s["usd"] += usd or 0
         s["n"] += 1
         s["proj"][(area, sub)] += usd or 0
+        s["lido"] += lido
+        s["ent"] += ent + lido + c5 + c1
+        if origem != "principal":
+            s["sub"] += usd or 0
+        if quando:
+            s["inicio"] = min(s["inicio"] or quando[2], quando[2])
+            s["fim"] = max(s["fim"] or quando[2], quando[2])
 
     lista = []
     for (mes, sessao), s in por_sessao.items():
         sessao = sessao or "?"
         area, sub = s["proj"].most_common(1)[0][0]
-        lista.append([mes, sessoes.get(sessao, (None, {}))[0] or sessao[:8], area, sub,
-                      round(s["usd"], 4), s["n"], sessao])
+        inteiro = lambda x: None if x is None else int(x)
+        lista.append([mes, sessoes.get(sessao, (None, {}))[0] or sessao[:8], area, sub, round(s["usd"], 4), s["n"],
+                      sessao, inteiro(s["inicio"]), inteiro(s["fim"]), round(s["sub"], 4), s["lido"], s["ent"]])
     lista.sort(key=lambda x: -x[4])
+    por_mes = Counter()
+    lista = [x for x in lista if por_mes.update([x[0]]) or por_mes[x[0]] <= SESSOES_POR_MES]
 
     colunas = [c[1] for c in db.execute("PRAGMA table_info(coletas)")]
     recentes = [dict(zip(colunas, r)) for r in db.execute("SELECT * FROM coletas ORDER BY ts DESC LIMIT 10")]
@@ -234,16 +255,20 @@ def montar(dados):
     data_ou_nada = lambda v: v if isinstance(v, str) and re.match(r"^\d{4}-\d{2}-\d{2}", v) else None
     # config.json ilegível: a busca não roda (odometria.cotar), então o diagnóstico também diz desligada
     config_ilegivel = comum.ler_do_usuario(Path(dados) / "config.json")[1] is not None
+    meses = estados_dos_meses({k[0][:7] for k in linhas}, cobertura, lacunas, hoje)
+    plano = cfg.get("plano")
+    mensalidade = plano.get("mensalidade_usd") if isinstance(plano, dict) else None
     resultado = {
         "gerado": dt.datetime.now().isoformat(timespec="seconds"),
         "coleta": ultima,
         "plano": cfg.get("plano"),
         "cobertura": cobertura,
         "lacunas": lacunas,
-        "meses": estados_dos_meses({k[0][:7] for k in linhas}, cobertura, lacunas, hoje),
+        "meses": meses,
         "precos_lidos": precos["lido_em"],
         "linhas": [list(k) + [v[0], round(v[1], 5)] + v[2:] for k, v in sorted(linhas.items())],
         "sessoes": lista,
+        "indicadores": dict(acumulador.resultado(), ritmo=indicadores.ritmo(por_dia, hoje, meses, mensalidade)),
         "sem_preco": [r[0] for r in db.execute("SELECT DISTINCT modelo FROM chamadas WHERE custo IS NULL")],
         "conferencia": conferencia(db),
         "erros_config": cfg["erros"] + precos["erros"],

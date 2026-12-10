@@ -1,5 +1,6 @@
 """Testes com transcrições sintéticas. Rodar na raiz: python -m unittest discover -s tests"""
 import csv
+from collections import Counter
 import io
 import json
 import os
@@ -12,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from odm import coletar, comum, cotacao, demo, exportar, painel, tema  # noqa: E402
+from odm import coletar, comum, cotacao, demo, exportar, indicadores, painel, tema  # noqa: E402
 import odometria  # noqa: E402
 
 PRECOS = comum.ler_json(comum.SCRIPTS / "precos.json", None)
@@ -901,6 +902,10 @@ class Contrato(Base):
         for linha in painel.montar(self.dados)["linhas"]:
             self.assertEqual(len(linha), len(painel.COLUNAS))
 
+    def test_colunas_das_sessoes_da_pagina_sao_as_do_python(self):
+        js = json.loads(re.search(r"const SESSAO_COLUNAS = (\[[^\]]*\]);", self.html).group(1))
+        self.assertEqual(tuple(js), painel.SESSAO_COLUNAS)
+
     def test_portugues_e_ingles_tem_as_mesmas_chaves(self):
         chaves = chaves_dos_textos(self.html)
         self.assertEqual(set(chaves), {"pt", "en"})
@@ -920,6 +925,125 @@ class Contrato(Base):
                 continue
             fixo = re.split(r"\$\{|…|\d", frase)[0].strip().rstrip(".:").strip()
             self.assertIn(fixo, skill, frase)
+
+
+class Indicadores(Base):
+    """Aba Indicadores: cada número sai do Python, por mês."""
+
+    def montar(self, linhas):
+        self.escrever("p/s.jsonl", linhas)
+        self.coletar()
+        return painel.montar(self.dados)
+
+    def test_destinos_sao_o_modelo_mais_novo_de_cada_familia(self):
+        self.assertEqual(indicadores.destinos(PRECOS),
+                         ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])
+
+    def test_trocar_para_o_proprio_modelo_da_o_custo_real(self):
+        r = self.montar([resposta(1, uso(), ts="2026-12-01T10:00:00Z"),
+                         resposta(2, uso(5, 50, 300000, 2000), ts="2026-12-01T11:00:00Z"),  # contexto longo
+                         resposta(3, uso(), modelo="claude-sonnet-5-5", ts="2026-12-01T12:00:00Z", isSidechain=True)])
+        real = sum(x[0] for x in self.consulta("SELECT custo FROM chamadas"))
+        troca = r["indicadores"]["troca"]
+        mesmo = [x for x in troca if x[2] == x[3]]
+        self.assertEqual({(x[1], x[2]) for x in mesmo},
+                         {("principal", "claude-opus-5-5"), ("sub", "claude-sonnet-5-5")})
+        for x in mesmo:
+            self.assertAlmostEqual(x[4], x[5], places=9)
+        self.assertAlmostEqual(sum(x[5] for x in mesmo), real, places=4)
+        self.assertEqual(sum(x[6] for x in troca), 3 * len(indicadores.destinos(PRECOS)))
+
+    def test_economia_liquida_e_leitura_menos_escrita(self):
+        r = self.montar([resposta(1, uso(100, 200, 50000, 3000, 2000)),
+                         resposta(2, uso(5, 50, 300000, 2000), ts="2026-12-01T11:00:00Z")])
+        sem, real, poupou, escrita = r["indicadores"]["cache"]["2026-12"]
+        self.assertAlmostEqual(sem - real, poupou - escrita, places=4)
+        self.assertGreater(poupou, 0)
+        self.assertGreater(escrita, 0)
+        self.assertAlmostEqual(real, sum(x[0] for x in self.consulta("SELECT custo FROM chamadas")), places=4)
+
+    def test_sem_cache_o_custo_sem_cache_e_o_real(self):
+        r = self.montar([resposta(1, uso(100, 200, 0, 0))])
+        sem, real, poupou, escrita = r["indicadores"]["cache"]["2026-12"]
+        self.assertEqual((poupou, escrita), (0, 0))
+        self.assertAlmostEqual(sem, real, places=9)
+
+    def test_chamada_sem_preco_fica_fora_do_cache_e_da_troca(self):
+        r = self.montar([resposta(1, uso()), resposta(2, uso(), modelo="claude-novo-9")])
+        i = r["indicadores"]
+        self.assertEqual(i["sem_preco"], {"2026-12": 1})
+        self.assertNotIn("claude-novo-9", {x[2] for x in i["troca"]})
+        self.assertEqual(sum(v[3] for v in i["horas"]["2026-12"]), 2)  # o horário conta as duas
+
+    def test_horario_no_fuso_local_e_ano_0001_nao_derruba(self):
+        ts = "2026-12-02T15:30:00Z"
+        local = indicadores.dt.datetime(2026, 12, 2, 15, 30, tzinfo=indicadores.dt.timezone.utc).astimezone()
+        r = self.montar([resposta(1, uso(), ts=ts), resposta(2, uso(), ts="0001-01-01T00:00:00Z")])
+        horas = r["indicadores"]["horas"]
+        celula = [h for m in horas.values() for h in m if h[:2] == [local.weekday(), local.hour]]
+        self.assertEqual(len(celula), 1)
+        self.assertIsNone(indicadores.momento("texto torto"))
+        self.assertIsNone(indicadores.momento(None))
+
+    def test_sessao_traz_duracao_subagentes_e_cache(self):
+        r = self.montar([resposta(1, uso(100, 200, 900, 0), ts="2026-12-01T10:00:00Z"),
+                         resposta(2, uso(100, 200, 900, 0), ts="2026-12-01T12:30:00Z", isSidechain=True)])
+        s = dict(zip(painel.SESSAO_COLUNAS, r["sessoes"][0]))
+        self.assertEqual(len(r["sessoes"][0]), len(painel.SESSAO_COLUNAS))
+        self.assertEqual(s["fim"] - s["inicio"], 9000)
+        self.assertAlmostEqual(s["usd_sub"], s["usd"] / 2, places=6)
+        self.assertEqual((s["lido"], s["entrada"]), (1800, 2000))
+
+    def test_json_leva_as_50_sessoes_mais_caras_de_cada_mes(self):
+        linhas = [resposta(i, uso(sai=10 * (i + 1)), sessao=f"s{i}", ts=f"2026-{m}-02T10:00:00Z")
+                  for m in ("11", "12") for i in range(60)]
+        for n, x in enumerate(linhas):
+            x["requestId"], x["message"]["id"] = f"r{n}", f"m{n}"
+        r = self.montar(linhas)
+        meses = Counter(x[0] for x in r["sessoes"])
+        self.assertEqual(meses, {"2026-11": 50, "2026-12": 50})
+        self.assertEqual(min(x[5] for x in r["sessoes"]), 1)
+        self.assertNotIn("s0", {x[6] for x in r["sessoes"]})  # a mais barata ficou de fora
+
+
+class Ritmo(unittest.TestCase):
+    HOJE = indicadores.dt.date(2026, 12, 10)  # dezembro tem 31 dias: faltam 21
+    COMPLETO = {"2026-11": {"estado": "completo"}}
+
+    def test_projecao_usa_os_7_dias_ate_ontem_com_zero_nos_dias_sem_uso(self):
+        por_dia = {"2026-12-01": 100, "2026-12-03": 14, "2026-12-09": 56, "2026-12-10": 1000}
+        r = indicadores.ritmo(por_dia, self.HOJE, {}, None)
+        self.assertEqual(r["acumulado"], 1170)
+        self.assertEqual(r["dias_media"], 7)
+        self.assertAlmostEqual(r["media"], 10)  # 3 a 9: (14 + 56) / 7; hoje não entra
+        self.assertAlmostEqual(r["projecao"], 1170 + 10 * 21)
+        self.assertNotIn("vezes", r)
+        self.assertNotIn("variacao", r)
+
+    def test_vezes_a_mensalidade_e_comparacao_com_mes_anterior_completo(self):
+        por_dia = {"2026-11-05": 300, "2026-12-05": 70}
+        r = indicadores.ritmo(por_dia, self.HOJE, self.COMPLETO, 100)
+        self.assertAlmostEqual(r["vezes"], round(r["projecao"] / 100, 2))
+        self.assertAlmostEqual(r["media_anterior"], 10)  # 300 / 30 dias de novembro
+        self.assertAlmostEqual(r["variacao"], 0)
+
+    def test_sem_comparacao_se_o_mes_anterior_nao_esta_completo_ou_zerado(self):
+        r = indicadores.ritmo({"2026-11-05": 300, "2026-12-05": 70}, self.HOJE,
+                              {"2026-11": {"estado": "pode_faltar"}}, None)
+        self.assertNotIn("variacao", r)
+        r = indicadores.ritmo({"2026-12-05": 70}, self.HOJE, self.COMPLETO, None)
+        self.assertNotIn("variacao", r)
+
+    def test_base_que_comeca_dentro_da_janela_usa_so_os_dias_desde_o_inicio(self):
+        r = indicadores.ritmo({"2026-12-08": 30, "2026-12-09": 10}, self.HOJE, {}, None)
+        self.assertEqual(r["dias_media"], 2)
+        self.assertAlmostEqual(r["media"], 20)
+
+    def test_primeiro_dia_de_uso_e_hoje_nao_projeta(self):
+        r = indicadores.ritmo({"2026-12-10": 5}, self.HOJE, {}, None)
+        self.assertEqual(r["acumulado"], 5)
+        self.assertNotIn("projecao", r)
+
 
 POSIX = unittest.skipUnless(os.name == "posix", "permissão de arquivo só em Linux e macOS")
 

@@ -69,6 +69,25 @@ footer{margin-top:20px}
 .ajuste code{display:block;font-family:ui-monospace,Consolas,monospace;font-size:13px;background:var(--fundo);border:1px solid var(--linha);border-radius:6px;padding:6px 8px;margin-top:4px;white-space:pre-wrap;word-break:break-word}
 .copiar{font:inherit;font-size:13px;padding:4px 10px;background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:6px;cursor:pointer;min-height:28px}
 h3{font-size:14px;margin:16px 0 4px}
+/* aba Indicadores: grade dia × hora com um tom só (a --barra do tema) em cinco degraus sobre o cartão */
+.calor{display:grid;grid-template-columns:3.4em repeat(24,minmax(24px,1fr));gap:2px;min-width:660px;font-size:12px}
+.calor .rot{color:var(--fraco);align-self:center;white-space:nowrap}
+.cel{height:26px;border-radius:3px;background:var(--cartao);box-shadow:inset 0 0 0 1px var(--linha)}
+.cel.n1,.escala .n1{background:color-mix(in oklab,var(--barra) 30%,var(--cartao))}
+.cel.n2,.escala .n2{background:color-mix(in oklab,var(--barra) 48%,var(--cartao))}
+.cel.n3,.escala .n3{background:color-mix(in oklab,var(--barra) 65%,var(--cartao))}
+.cel.n4,.escala .n4{background:color-mix(in oklab,var(--barra) 82%,var(--cartao))}
+.cel.n5,.escala .n5{background:var(--barra)}
+.cel[class*=" n"]{box-shadow:none}
+.cel:focus,.cel:hover{outline:2px solid var(--texto);outline-offset:1px}
+.escala{display:inline-flex;gap:3px;align-items:center;font-size:13px;color:var(--fraco)}
+.escala i{display:inline-block;width:18px;height:12px;border-radius:2px}
+.alterna{display:inline-flex;border:1px solid var(--linha);border-radius:6px;overflow:hidden}
+.alterna button{font:inherit;font-size:13px;background:var(--cartao);color:var(--fraco);border:0;padding:4px 12px;cursor:pointer;min-height:28px}
+.alterna button[aria-pressed="true"]{background:var(--fundo);color:var(--texto);font-weight:600}
+.subfiltro{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.dupla{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:10px}
+.dupla .numero{padding:12px}
 #dica{position:fixed;display:none;pointer-events:none;z-index:9;background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:8px 12px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:pre;max-width:90vw}
 </style>
 </head>
@@ -91,6 +110,7 @@ h3{font-size:14px;margin:16px 0 4px}
   <div id="avisos"></div>
   <nav class="abas" role="tablist">
     <button type="button" role="tab" id="aba-btn-consumo" aria-controls="aba-consumo" data-i="abaConsumo"></button>
+    <button type="button" role="tab" id="aba-btn-ind" aria-controls="aba-ind" data-i="abaInd"></button>
     <button type="button" role="tab" id="aba-btn-diag" aria-controls="aba-diag"><span data-i="abaDiag"></span><span class="ponto" id="ponto" hidden>●</span></button>
   </nav>
   <div class="filtro">
@@ -121,6 +141,30 @@ h3{font-size:14px;margin:16px 0 4px}
   </div>
   <section class="cartao" style="margin-top:16px"><h2 data-i="sessoes"></h2><div class="rolagem" id="sessoes"></div></section>
   </div>
+  <div id="aba-ind" role="tabpanel" aria-labelledby="aba-btn-ind" hidden>
+  <div class="numeros" id="ind-ritmo"></div>
+  <div class="fraco" id="ind-ritmo-nota" style="margin:-6px 0 16px"></div>
+  <div class="grade" style="margin-top:0">
+    <section class="cartao"><h2 data-i="tCache"></h2><div id="ind-cache"></div></section>
+    <section class="cartao"><h2 data-i="tTroca"></h2>
+      <div class="subfiltro">
+        <span class="par"><label for="troca-de" data-i="trocaDe"></label><select id="troca-de"></select></span>
+        <span class="par"><label for="troca-para" data-i="trocaPara"></label><select id="troca-para"></select></span>
+        <span class="par"><label for="troca-escopo" data-i="trocaEscopo"></label><select id="troca-escopo"></select></span>
+      </div>
+      <div id="ind-troca"></div></section>
+  </div>
+  <section class="cartao" style="margin-top:16px"><h2 data-i="tHorario"></h2>
+    <div class="subfiltro">
+      <span class="alterna" role="group" aria-labelledby="ind-fuso"><button type="button" id="med-usd" data-i="medCusto"></button><button type="button" id="med-n" data-i="medChamadas"></button></span>
+      <span class="escala" id="ind-escala"></span>
+      <span class="fraco" id="ind-fuso"></span>
+    </div>
+    <div class="rolagem" id="ind-grade"></div>
+    <details><summary data-i="verTabela"></summary><div class="rolagem" id="ind-tab-grade"></div></details>
+  </section>
+  <section class="cartao" style="margin-top:16px"><h2 data-i="tCaras"></h2><div class="fraco" id="ind-concentracao"></div><div class="rolagem" id="ind-sessoes"></div><div class="fraco" data-i="notaDuracao" style="margin-top:8px"></div></section>
+  </div>
   <div id="aba-diag" role="tabpanel" aria-labelledby="aba-btn-diag" hidden>
   <section class="cartao"><h2 data-i="tCobertura"></h2><div class="fraco" id="texto-cob"></div><div class="rolagem" id="tab-cob"></div></section>
   <section class="cartao" style="margin-top:16px"><h2 data-i="tColetas"></h2><div class="fraco" data-i="notaColetas"></div><div class="rolagem" id="tab-coletas"></div></section>
@@ -135,6 +179,8 @@ h3{font-size:14px;margin:16px 0 4px}
 const D = /*DADOS*/null;
 const COLUNAS = ["dia","area","sub","inf","modelo","fam","origem","skill","agente","n","usd","ent","sai","lido","escr"];  // = painel.COLUNAS
 const L = D.linhas.map(r => Object.fromEntries(COLUNAS.map((c, i) => [c, r[i]])));
+const SESSAO_COLUNAS = ["mes","titulo","area","sub","usd","n","id","inicio","fim","usd_sub","lido","entrada"];  // = painel.SESSAO_COLUNAS
+const SS = D.sessoes.map(r => Object.fromEntries(SESSAO_COLUNAS.map((c, i) => [c, r[i]])));
 const FAMS = ["opus","sonnet","fable","haiku","outros"];
 const NOMES = {opus:"Opus",sonnet:"Sonnet",fable:"Fable",haiku:"Haiku"};
 
@@ -170,6 +216,28 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   nomesMoeda:{USD:"dólar",BRL:"real",MXN:"peso mexicano",ARS:"peso argentino",CLP:"peso chileno",COP:"peso colombiano"},
   origem:s=>({ptax:`PTAX de ${dataLonga(s.data)}, Banco Central`,erapi:`ExchangeRate-API, ${dataLonga(s.data)}`}[s.fonte]||"cotação simulada"),
   notaMoeda:"Preços oficiais em US$. A conversão usa uma cotação única, aplicada também aos meses anteriores.",fontePesos:" Cotação dos pesos: ExchangeRate-API (exchangerate-api.com).",
+  abaInd:"Indicadores",projecao:"Projeção do mês",projSub:(a,m,r)=>`${a} até hoje + ${m}/dia × ${r} ${r===1?"dia que falta":"dias que faltam"}`,
+  vezesMens:"Projeção contra a mensalidade",vezesSub:v=>`mensalidade de ${v}`,ritmoVs:"Ritmo contra o mês anterior",
+  ritmoVsSub:(a,b,m)=>`${a}/dia nos últimos 7 dias; ${b}/dia em ${m}`,
+  notaRitmo:(d,n)=>`Calculada em ${d}. A média diária usa ${n===7?"os 7 dias":n===1?"o dia":`os ${n} dias`} completos até a véspera e conta zero nos dias sem uso. Para atualizar, abra o painel de novo.`,
+  semProjecao:"ainda não há um dia completo para projetar",totalPeriodo:"Total do período",
+  projSoAtual:"A projeção só aparece no mês em curso. Nos outros meses, o cartão mostra o total.",
+  tCache:"Economia do cache",cacheLiq:"Economia líquida",cacheSub:(p,v)=>`${p} a menos do que custaria sem cache (${v})`,
+  cacheLeu:"A leitura do cache poupou",cacheEscreveu:"A escrita no cache custou a mais",
+  notaCache:"Sem cache, todo token de entrada pagaria o preço normal. Ler do cache custa menos que a entrada normal; gravar no cache custa mais.",
+  foraPreco:n=>n===1?"1 chamada sem preço ficou fora desta conta.":`${n} chamadas sem preço ficaram fora desta conta.`,
+  tTroca:"Simular troca de modelo",trocaDe:"De",trocaPara:"Para",trocaEscopo:"Chamadas",
+  escopos:{todas:"todas",principal:"só a conversa principal",sub:"só subagentes e advisor"},
+  trocaReal:"Custo real",trocaSim:m=>`Com ${m}`,trocaDif:(v,p)=>`diferença de ${v} (${p})`,
+  trocaNada:"Nenhuma chamada desse modelo no período, com essa escolha.",
+  trocaFora:n=>`${n===1?"1 chamada ficou":`${n} chamadas ficaram`} fora: o destino não tinha preço no dia.`,
+  notaTroca:"A conta usa os mesmos tokens com o preço do outro modelo. Ela não sabe se o outro modelo chegaria ao mesmo resultado, nem com quantos tokens. Chamada no modo rápido usa o preço rápido do destino; sem esse preço, o normal.",
+  tHorario:"Horário de uso",medCusto:"Custo",medChamadas:"Chamadas",fusoTxt:f=>`Hora local desta máquina (${f}).`,
+  escalaMenos:"menos",escalaMais:"mais",maxCelula:v=>`máximo numa hora: ${v}`,dicaHora:(d,h)=>`${d}, ${h}h–${h+1}h`,
+  tCaras:"Sessões mais caras",concentracao:(n,p)=>`As ${n} sessões mais caras somam ${p} do período.`,
+  duracao:"Duração",subagentes:"Subagentes",taxaCache:"Cache lido",
+  notaDuracao:"Duração: do 1.º ao último registro da sessão no período. Uma sessão retomada dias depois conta o intervalo inteiro.",
+  dias:n=>n===1?"1 dia":`${n} dias`,
   abaConsumo:"Consumo",abaDiag:"Diagnóstico",tCobertura:"Cobertura por mês",
   cobIntro:(p,r)=>`1.ª coleta: ${p}. O Claude Code guarda as transcrições por ${r} dias; o que ele apaga antes de uma coleta não entra no histórico.`,
   mes:"Mês",estado:"Estado",motivo:"Motivo",nomeEstado:{completo:"completo",em_curso:"em curso",pode_faltar:"pode faltar dado",lacuna:"lacuna"},
@@ -226,6 +294,28 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   nomesMoeda:{USD:"dollar",BRL:"Brazilian real",MXN:"Mexican peso",ARS:"Argentine peso",CLP:"Chilean peso",COP:"Colombian peso"},
   origem:s=>({ptax:`PTAX of ${dataLonga(s.data)}, Banco Central do Brasil`,erapi:`ExchangeRate-API, ${dataLonga(s.data)}`}[s.fonte]||"simulated rate"),
   notaMoeda:"Official prices are in US$. The conversion uses a single rate, also applied to earlier months.",fontePesos:" Peso rates: ExchangeRate-API (exchangerate-api.com).",
+  abaInd:"Indicators",projecao:"Month projection",projSub:(a,m,r)=>`${a} so far + ${m}/day × ${r} ${r===1?"day left":"days left"}`,
+  vezesMens:"Projection versus subscription",vezesSub:v=>`subscription of ${v}`,ritmoVs:"Pace versus last month",
+  ritmoVsSub:(a,b,m)=>`${a}/day over the last 7 days; ${b}/day in ${m}`,
+  notaRitmo:(d,n)=>`Calculated on ${d}. The daily average uses ${n===7?"the 7":n===1?"the 1":`the ${n}`} full ${n===1?"day":"days"} up to yesterday and counts zero on days without use. To refresh, open the dashboard again.`,
+  semProjecao:"no full day to project from yet",totalPeriodo:"Total for the period",
+  projSoAtual:"The projection only shows for the month in progress. For other months, the card shows the total.",
+  tCache:"Cache savings",cacheLiq:"Net savings",cacheSub:(p,v)=>`${p} less than it would cost without cache (${v})`,
+  cacheLeu:"Cache reads saved",cacheEscreveu:"Cache writes cost extra",
+  notaCache:"Without cache, every input token would pay the normal price. Reading from cache costs less than normal input; writing to cache costs more.",
+  foraPreco:n=>n===1?"1 call without a price was left out of this count.":`${n} calls without a price were left out of this count.`,
+  tTroca:"Simulate a model switch",trocaDe:"From",trocaPara:"To",trocaEscopo:"Calls",
+  escopos:{todas:"all",principal:"main conversation only",sub:"subagents and advisor only"},
+  trocaReal:"Actual cost",trocaSim:m=>`With ${m}`,trocaDif:(v,p)=>`difference of ${v} (${p})`,
+  trocaNada:"No calls from this model in the period with this choice.",
+  trocaFora:n=>`${n===1?"1 call was":`${n} calls were`} left out: the target had no price on that day.`,
+  notaTroca:"The count uses the same tokens at the other model's price. It cannot tell whether the other model would reach the same result, or with how many tokens. Fast-mode calls use the target's fast price; without one, the normal price.",
+  tHorario:"Time of use",medCusto:"Cost",medChamadas:"Calls",fusoTxt:f=>`Local time on this machine (${f}).`,
+  escalaMenos:"less",escalaMais:"more",maxCelula:v=>`busiest hour: ${v}`,dicaHora:(d,h)=>`${d}, ${h}:00–${h+1}:00`,
+  tCaras:"Most expensive sessions",concentracao:(n,p)=>`The ${n} most expensive sessions add up to ${p} of the period.`,
+  duracao:"Duration",subagentes:"Subagents",taxaCache:"Cache read",
+  notaDuracao:"Duration: from the first to the last record of the session in the period. A session resumed days later counts the whole span.",
+  dias:n=>n===1?"1 day":`${n} days`,
   abaConsumo:"Usage",abaDiag:"Diagnostics",tCobertura:"Coverage by month",
   cobIntro:(p,r)=>`First collection: ${p}. Claude Code keeps transcripts for ${r} days; whatever it deletes before a collection never reaches the history.`,
   mes:"Month",estado:"Status",motivo:"Reason",nomeEstado:{completo:"complete",em_curso:"in progress",pode_faltar:"may miss data",lacuna:"gap"},
@@ -376,7 +466,13 @@ function rolos(total){
 
 function sessoesDe(mes){
   const ss=new Map();
-  for(const [sm,titulo,a,s,v,c,id] of D.sessoes){if(mes&&sm!==mes)continue;const x=ss.get(id)||{titulo,a,s,usd:0,n:0,id};x.usd+=v;x.n+=c;ss.set(id,x)}
+  for(const r of SS){
+    if(mes&&r.mes!==mes)continue;
+    const x=ss.get(r.id)||{titulo:r.titulo,a:r.area,s:r.sub,usd:0,n:0,id:r.id,inicio:null,fim:null,sub:0,lido:0,ent:0};
+    x.usd+=r.usd;x.n+=r.n;x.sub+=r.usd_sub;x.lido+=r.lido;x.ent+=r.entrada;
+    if(r.inicio!==null){x.inicio=x.inicio===null?r.inicio:Math.min(x.inicio,r.inicio);x.fim=x.fim===null?r.fim:Math.max(x.fim,r.fim)}
+    ss.set(r.id,x);
+  }
   return [...ss.values()].sort((a,b)=>b.usd-a.usd);
 }
 
@@ -455,7 +551,103 @@ function render(){
   ranking("skills",somar(rows,r=>r.skill),total);
   ranking("agentes",somar(rows,r=>r.agente),total);
   tabela("sessoes",[t.sessao,t.projeto,t.equiv,t.nChamadas],lista.slice(0,20).map(x=>[`${x.titulo} (${x.id.slice(0,8)})`,caminho(x.a,x.s),dinheiro(x.usd),num(x.n)]),[0,1]);
+  indicadores(mes,rows,total);
 }
+
+// ---- aba Indicadores: os números vêm prontos do Python (painel.py e indicadores.py), por mês
+const I = D.indicadores;
+const doPeriodo = (mes, k) => !mes || k === mes;
+const sinal = (v, f) => (v >= 0 ? "+" : "−") + f(Math.abs(v));
+const nomeSemana = i => new Date(Date.UTC(2024,0,1+i)).toLocaleDateString(t.loc,{weekday:"short",timeZone:"UTC"});  // 01/01/2024 é segunda, como o weekday() do Python
+const duracao = s => s===null ? "–" : s<3600 ? `${Math.max(1,Math.round(s/60))} min` : s<172800 ? `${Math.floor(s/3600)} h ${Math.round(s%3600/60)} min` : t.dias(Math.round(s/86400));
+function cartoes(id, lista){$(id).replaceChildren(...lista.map(([r,v,s])=>{const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));return c}))}
+function opcoes(sel, pares, padrao){const v=sel.value;sel.replaceChildren(...pares.map(([k,r])=>el("option",{value:k},r)));sel.value=pares.some(p=>p[0]===v)?v:padrao}
+
+function ritmo(mes, total){
+  const R=I.ritmo, pl=D.plano;
+  if(mes!==R.mes){
+    cartoes("ind-ritmo",[[t.totalPeriodo,dinheiro(total),mes?nomeMes(mes)+rotuloMes(mes):t.tudo]]);
+    $("ind-ritmo-nota").textContent=t.projSoAtual;return;
+  }
+  const titulo=(t.cartaoMes[estadoMes(mes)]||"")+t.projecao;
+  if(R.projecao===undefined){cartoes("ind-ritmo",[[titulo,dinheiro(R.acumulado),t.semProjecao]]);$("ind-ritmo-nota").textContent="";return}
+  const c=[[titulo,dinheiro(R.projecao),t.projSub(dinheiro(R.acumulado),dinheiro(R.media),R.restantes)]];
+  if(R.vezes!==undefined&&pl&&pl.mensalidade_usd)c.push([t.vezesMens,dec(R.vezes)+"×",t.vezesSub(dinheiro(pl.mensalidade_usd))]);
+  if(R.variacao!==undefined)c.push([t.ritmoVs,sinal(R.variacao,v=>Math.round(100*v)+"%"),t.ritmoVsSub(dinheiro(R.media),dinheiro(R.media_anterior),nomeMes(R.mes_anterior))]);
+  cartoes("ind-ritmo",c);
+  $("ind-ritmo-nota").textContent=t.notaRitmo(dataLonga(R.calculado),R.dias_media);
+}
+
+function cache(mes){
+  let [sem,real,leu,escr]=[0,0,0,0], fora=0;
+  for(const [k,v] of Object.entries(I.cache))if(doPeriodo(mes,k)){sem+=v[0];real+=v[1];leu+=v[2];escr+=v[3]}
+  for(const [k,n] of Object.entries(I.sem_preco))if(doPeriodo(mes,k))fora+=n;
+  const alvo=$("ind-cache");alvo.replaceChildren();
+  if(!sem){alvo.append(el("div",{class:"fraco"},t.nada));return}
+  const c=el("div",{class:"numero"});c.append(el("span",{class:"fraco"},t.cacheLiq),el("b",{},dinheiro(sem-real)),el("span",{class:"fraco"},t.cacheSub(pct(sem-real,sem),dinheiro(sem))));
+  const tb=el("table");
+  for(const [r,v] of [[t.cacheLeu,"+"+dinheiro(leu)],[t.cacheEscreveu,"−"+dinheiro(escr)],[t.cacheLiq,dinheiro(sem-real)]]){const tr=el("tr");tr.append(el("td",{class:"t"},r),el("td",{},v));tb.append(tr)}
+  alvo.append(c,tb,el("p",{class:"fraco"},t.notaCache));
+  if(fora)alvo.append(el("p",{class:"fraco"},t.foraPreco(num(fora))));
+}
+
+function trocaModelo(mes, rows){
+  const linhas=I.troca.filter(r=>doPeriodo(mes,r[0]));
+  const usados=new Set(linhas.map(r=>r[2]));
+  const origens=somar(rows.filter(r=>usados.has(r.modelo)),r=>r.modelo).map(([k])=>[k,k]);
+  opcoes($("troca-de"),origens,(origens[0]||[""])[0]);
+  const de=$("troca-de").value;
+  const destinos=I.destinos.map(m=>[m,m]);
+  opcoes($("troca-para"),destinos,(I.destinos.find(m=>m!==de&&/sonnet/.test(m))||I.destinos.find(m=>m!==de)||"")) ;
+  opcoes($("troca-escopo"),Object.entries(t.escopos),"todas");
+  const para=$("troca-para").value, esc=$("troca-escopo").value;
+  let real=0,sim=0,n=0,fora=0;
+  for(const [,g,o,d,a,b,c,f] of linhas)if(o===de&&d===para&&(esc==="todas"||g===esc)){real+=a;sim+=b;n+=c;fora+=f}
+  const alvo=$("ind-troca");alvo.replaceChildren();
+  if(!n){alvo.append(el("div",{class:"fraco"},t.trocaNada))}
+  else{
+    const d=el("div",{class:"dupla"});
+    for(const [r,v,s] of [[t.trocaReal,dinheiro(real),`${num(n)} ${t.chamadas}`],[t.trocaSim(para),dinheiro(sim),t.trocaDif(sinal(sim-real,dinheiro),sinal((sim-real)/(real||1),v=>Math.round(100*v)+"%"))]]){
+      const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));d.append(c)}
+    alvo.append(d);
+  }
+  if(fora)alvo.append(el("p",{class:"fraco"},t.trocaFora(num(fora))));
+  alvo.append(el("p",{class:"fraco"},t.notaTroca));
+}
+
+let medida = lembrado("odometria-medida")==="n" ? "n" : "usd";
+function horario(mes){
+  const m=new Map();
+  for(const [k,cel] of Object.entries(I.horas))if(doPeriodo(mes,k))for(const [d,h,usd,n] of cel){const x=m.get(d*24+h)||{usd:0,n:0};x.usd+=usd;x.n+=n;m.set(d*24+h,x)}
+  const val=k=>(m.get(k)||{usd:0,n:0})[medida], max=Math.max(0,...[...m.values()].map(x=>x[medida]));
+  const fmt=v=>medida==="usd"?dinheiro(v):num(v);
+  $("med-usd").setAttribute("aria-pressed",String(medida==="usd"));$("med-n").setAttribute("aria-pressed",String(medida==="n"));
+  $("ind-fuso").textContent=t.fusoTxt(I.fuso);
+  const esc=$("ind-escala");esc.replaceChildren(document.createTextNode(t.escalaMenos+" "));
+  for(let i=1;i<=5;i++)esc.append(el("i",{class:"n"+i}));
+  esc.append(document.createTextNode(" "+t.escalaMais+(max?" · "+t.maxCelula(fmt(max)):"")));
+  const g=el("div",{class:"calor",role:"group","aria-label":t.tHorario});
+  g.append(el("span"));
+  for(let h=0;h<24;h++)g.append(el("span",{class:"rot","aria-hidden":"true"},h%3?"":String(h)));
+  for(let d=0;d<7;d++){
+    g.append(el("span",{class:"rot"},nomeSemana(d)));
+    for(let h=0;h<24;h++){
+      const k=d*24+h, v=val(k), x=m.get(k)||{usd:0,n:0}, nivel=v>0?Math.min(5,Math.ceil(5*v/max)):0;
+      g.append(el("span",{class:"cel"+(nivel?" n"+nivel:""),tabindex:"0","data-tip":`${t.dicaHora(nomeSemana(d),h)}\n${dinheiro(x.usd)} · ${num(x.n)} ${t.chamadas}`}));
+    }
+  }
+  $("ind-grade").replaceChildren(g);
+  tabela("ind-tab-grade",[t.dia,...Array.from({length:24},(_,h)=>String(h))],Array.from({length:7},(_,d)=>[nomeSemana(d),...Array.from({length:24},(_,h)=>fmt(val(d*24+h)))]));
+}
+
+function caras(mes, total){
+  const lista=sessoesDe(mes).slice(0,10);
+  $("ind-concentracao").textContent=lista.length&&total?t.concentracao(lista.length,pct(soma(lista,x=>x.usd),total)):"";
+  tabela("ind-sessoes",[t.sessao,t.projeto,t.equiv,t.nChamadas,t.duracao,t.subagentes,t.taxaCache],
+    lista.map(x=>[`${x.titulo} (${x.id.slice(0,8)})`,caminho(x.a,x.s),dinheiro(x.usd),num(x.n),duracao(x.inicio===null?null:x.fim-x.inicio),pct(x.sub,x.usd),pct(x.lido,x.ent)]),[0,1]);
+}
+
+function indicadores(mes, rows, total){ritmo(mes,total);cache(mes);trocaModelo(mes,rows);horario(mes);caras(mes,total)}
 
 const idade = d => Math.floor((Date.now()-new Date(d))/864e5);
 function copiar(texto,b){
@@ -500,11 +692,12 @@ function diagnostico(){
     el("h3",{},t.tSempre),...sempre.map(([a,b])=>ajuste(a,b)));
   $("ponto").hidden=!(problemas.length||D.lacunas.length);
 }
-let aba = /diagnostico/.test(location.hash) || lembrado("odometria-aba")==="diag" ? "diag" : "consumo";
+const ABAS = {consumo:["aba-btn-consumo","aba-consumo"], ind:["aba-btn-ind","aba-ind"], diag:["aba-btn-diag","aba-diag"]};
+let aba = /diagnostico/.test(location.hash) ? "diag" : /indicadores/.test(location.hash) ? "ind" : (ABAS[lembrado("odometria-aba")] ? lembrado("odometria-aba") : "consumo");
 function mostrarAba(){
-  for(const [k,b,p] of [["consumo","aba-btn-consumo","aba-consumo"],["diag","aba-btn-diag","aba-diag"]]){$(b).setAttribute("aria-selected",String(aba===k));$(p).hidden=aba!==k}
+  for(const [k,[b,p]] of Object.entries(ABAS)){$(b).setAttribute("aria-selected",String(aba===k));$(p).hidden=aba!==k}
 }
-function trocarAba(k){aba=k;lembrar("odometria-aba",k);mostrarAba();if(k==="consumo")render()}
+function trocarAba(k){aba=k;lembrar("odometria-aba",k);mostrarAba();if(k!=="diag")render()}
 
 function fixos(){
   t=T[lingua];
@@ -548,6 +741,9 @@ $("sugerida").onclick=()=>{lembrar(chaveCot(moeda),null);trocarMoeda()};
 $("exportar").onclick=baixarCSV;
 $("aba-btn-consumo").onclick=()=>trocarAba("consumo");
 $("aba-btn-diag").onclick=()=>trocarAba("diag");
+$("aba-btn-ind").onclick=()=>trocarAba("ind");
+for(const id of ["troca-de","troca-para","troca-escopo"])$(id).onchange=render;
+for(const [id,v] of [["med-usd","usd"],["med-n","n"]])$(id).onclick=()=>{medida=v;lembrar("odometria-medida",v);render()};
 let largura=innerWidth;addEventListener("resize",()=>{if(innerWidth!==largura){largura=innerWidth;render()}});
 fixos();
 mostrarAba();

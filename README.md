@@ -64,6 +64,30 @@ cada um com o pedido pronto para copiar e colar no Claude Code. A página não a
 
 ![Aba Diagnóstico com dados simulados](docs/painel-diagnostico.png)
 
+A aba **Indicadores** segue o mesmo filtro de período e traz cinco números:
+
+- **Projeção do mês.** Só aparece no mês em curso; nos outros meses, o cartão mostra o total. A conta é o
+  acumulado até agora mais a média diária dos 7 dias completos até ontem, vezes os dias que faltam. Dia sem uso
+  conta zero. Se o histórico começa dentro desses 7 dias, a média usa só os dias desde o início. Junto vão as
+  vezes da mensalidade (com um plano de assinatura) e o ritmo contra a média diária do mês anterior, só se esse
+  mês estiver completo. A página mostra a data do cálculo: aberta dias depois, ela não se atualiza sozinha.
+- **Economia do cache.** Quanto o período custaria se todo token de entrada pagasse o preço normal, menos o
+  custo real. A aba mostra as duas partes: o que a leitura do cache poupou e o que a escrita no cache custou a
+  mais.
+- **Troca de modelo.** Escolha o modelo de origem, o de destino e quais chamadas entram: todas, só a conversa
+  principal, ou só subagentes e advisor. A conta repete os mesmos tokens com o preço do destino. Ela não sabe
+  se o outro modelo chegaria ao mesmo resultado, nem com quantos tokens. Os destinos são o modelo mais novo de
+  cada família na tabela de preços.
+- **Horário de uso.** Uma grade de 7 dias × 24 horas, no fuso desta máquina, com um botão que alterna entre
+  custo e número de chamadas.
+- **Sessões mais caras.** As 10 do período, quanto elas somam do total, a duração (do 1.º ao último registro;
+  uma sessão retomada dias depois conta o intervalo inteiro), a parte de subagentes e advisor e quanto da
+  entrada veio do cache. O painel guarda as 50 sessões mais caras de cada mês.
+
+Chamada de modelo sem preço fica fora do cache e da troca, e a aba diz quantas ficaram de fora.
+
+![Aba Indicadores com dados simulados](docs/painel-indicadores.png)
+
 ## Levar os dados para outra ferramenta
 
 **No painel**, o botão "Exportar CSV" baixa os totais do período escolhido, por dia, projeto, modelo, origem,
@@ -204,7 +228,7 @@ single-file dashboard: API-equivalent cost by project, model, session, subagent,
 the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
 Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
 BRL and peso views, which can be turned off. The dashboard has
-an English view. A Diagnostics tab explains why a month may be partial (in progress, before the first collection, or a
+an English view. An Indicators tab shows the month projection (last 7 full days), net cache savings, a model-switch simulation (same tokens, other price), a day × hour grid and the most expensive sessions. A Diagnostics tab explains why a month may be partial (in progress, before the first collection, or a
 collection gap) and lists ready-to-paste adjustments. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
 
 ## Autoria

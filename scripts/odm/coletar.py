@@ -67,10 +67,19 @@ def tokens(u):
 def custo(precos, modelo, dia, ent, sai, lido, c5, c1, buscas, velocidade, geo):
     if modelo == "<synthetic>":
         return 0.0
+    return custo_com(precos, vigente(precos, modelo, dia), ent, sai, lido, c5, c1, buscas, velocidade, geo)
+
+
+def vigente(precos, modelo, dia):
+    """A linha de preço do modelo em vigor no dia, ou None."""
     vigencias = [p for p in precos["modelos"].get(modelo, []) if p["desde"] <= dia]
-    if not vigencias:
+    return max(vigencias, key=lambda x: x["desde"]) if vigencias else None
+
+
+def custo_com(precos, p, ent, sai, lido, c5, c1, buscas, velocidade, geo):
+    """Custo com a linha de preço já escolhida (vigente). None se não há linha."""
+    if p is None:
         return None
-    p = max(vigencias, key=lambda x: x["desde"])
     longo = p.get("longo")
     if longo and ent + lido + c5 + c1 > longo["acima_de"]:
         p = longo

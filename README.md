@@ -82,7 +82,8 @@ A aba **Indicadores** segue o mesmo filtro de período e traz cinco números:
   custo e número de chamadas.
 - **Sessões mais caras.** As 10 do período, quanto elas somam do total, a duração (do 1.º ao último registro;
   uma sessão retomada dias depois conta o intervalo inteiro), a parte de subagentes e advisor e quanto da
-  entrada veio do cache. O painel guarda as 50 sessões mais caras de cada mês.
+  entrada veio do cache. O painel guarda as 50 sessões mais caras de cada mês, com as partes delas em todos os
+  meses.
 
 Chamada de modelo sem preço fica fora do cache e da troca, e a aba diz quantas ficaram de fora.
 

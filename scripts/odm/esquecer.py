@@ -177,15 +177,15 @@ def voltar(dados, pasta=None, sessao=None, tudo=False):
         try:
             bloqueio = coletar.bloqueios(db)
             if tudo:
-                alvos = [m for m in bloqueio.marcas if m[0] in ("arvore", "exata", "sessao", "par")]
+                alvos = [m for m in bloqueio.marcas if m[0].split(":")[0] in ("arvore", "exata", "sessao", "par")]
             elif pasta is not None:
                 chave = _pasta(pasta)
                 alvos = [bloqueio.marca(t, chave) for t in ("arvore", "exata")]
             else:
                 alvo = (sessao or "").strip()
                 alvos = [bloqueio.marca("sessao", alvo)]
-                alvos += [bloqueio.marca("par", f"{alvo}|{c}") for c in  # os pares não se listam pelo resumo
-                          {coletar.chave_pasta(r[0] or "") for r in db.execute("SELECT DISTINCT cwd FROM chamadas")}]
+                par = "par:" + alvos[0][1]
+                alvos += [m for m in bloqueio.marcas if m[0] == par]
             antes = db.total_changes
             db.executemany("DELETE FROM bloqueios WHERE tipo=? AND marca=?", alvos)
             saiu = db.total_changes - antes

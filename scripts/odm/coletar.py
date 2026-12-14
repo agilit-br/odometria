@@ -173,7 +173,7 @@ def chave_pasta(cwd):
 class Bloqueios:
     """O que a pessoa mandou esquecer. A base guarda só o resumo criptográfico, nunca o nome ou o caminho.
 
-    Pedidos: "arvore" (pasta e subpastas), "exata" (só a pasta), "sessao" e "par" (uma sessão numa pasta).
+    Pedidos: "arvore" (pasta e subpastas), "exata" (só a pasta), "sessao" e "par:<sessão>" (ela numa pasta).
     Derivados, refeitos pela coleta:
     - "tocada": sessão que passou pelo esquecido; fica sem título, contador nativo e toques;
     - "temp": sessão cujas pastas reais foram todas esquecidas; o que ela fez na pasta temporária vai junto;
@@ -189,6 +189,8 @@ class Bloqueios:
         return bool(self.marcas)
 
     def marca(self, tipo, valor):
+        if tipo == "par":  # o resumo da sessão vai no tipo: o "voltar" acha os pares sem saber as pastas
+            tipo = "par:" + self.marca("sessao", valor.partition("|")[0])[1]
         base = tipo.split(":")[0]
         return tipo, hashlib.sha256(f"{self.sal}|{base}|{valor}".encode("utf-8", "replace")).hexdigest()
 

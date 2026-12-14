@@ -1382,6 +1382,86 @@ class Esquecer(Base):
         self.coletar()  # só o temporário é novo nesta coleta
         self.assertEqual(self.cwds(), ["/w/livre"])
 
+    def test_copia_de_transcricao_ja_apagada_nao_volta(self):
+        self.alvo.unlink()  # a limpeza do Claude Code já levou o original: só a base sabe o que ele tinha
+        self.esquecer(sessao="aaaaaaaa-1111")
+        self.escrever("w-livre/cccccccc-3333.jsonl",
+                      [resposta(1, uso(), sessao="cccccccc-3333", cwd="/w/livre")])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_copia_de_chamada_que_nunca_entrou_na_base_nao_volta(self):
+        self.esquecer(sessao="aaaaaaaa-1111")
+        novo = self.escrever("w-segredo/aaaaaaaa-1111/subagents/agent-1.jsonl",
+                             [resposta(60, uso(), sessao="aaaaaaaa-1111", cwd="/w/segredo")])
+        self.coletar()  # barrada na entrada
+        novo.unlink()
+        self.escrever("w-livre/cccccccc-3333.jsonl",
+                      [resposta(60, uso(), sessao="cccccccc-3333", cwd="/w/livre")])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_previa_conta_o_temporario(self):
+        self.escrever("w-segredo/aaaaaaaa-1111/subagents/agent-1.jsonl",
+                      [resposta(61, uso(), sessao="aaaaaaaa-1111", cwd="/x/Temp/claude/abc/scratchpad")])
+        self.coletar()
+        self.assertEqual(esquecer.planejar(self.dados, pasta="/w/segredo")["chamadas"], 2)
+
+    def test_temporario_de_sessao_que_tem_pasta_livre_na_base_fica(self):
+        temp, s = "/x/Temp/claude/abc/scratchpad", "66666666-9999"
+        self.escrever(f"m/{s}.jsonl", [resposta(62, uso(), sessao=s, cwd="/w/livre")])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.escrever(f"m/{s}/subagents/agent-1.jsonl", [resposta(63, uso(), sessao=s, cwd="/w/segredo")])
+        self.coletar()  # nesta coleta só se vê a pasta esquecida
+        self.escrever(f"m/{s}/subagents/agent-2.jsonl", [resposta(64, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+
+    def test_sessao_que_volta_a_pasta_livre_recupera_o_temporario(self):
+        temp, s = "/x/Temp/claude/abc/scratchpad", "aaaaaaaa-1111"
+        self.esquecer(pasta="/w/segredo")
+        self.escrever(f"w-segredo/{s}/subagents/agent-1.jsonl",
+                      [resposta(65, uso(), sessao=s, cwd="/w/outra"), resposta(66, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/outra", temp])
+
+    def test_pasta_livre_sem_chamada_desfaz_o_temporario_de_vez(self):
+        temp, s = "/x/Temp/claude/abc/scratchpad", "aaaaaaaa-1111"
+        self.esquecer(pasta="/w/segredo")
+        self.escrever(f"w-segredo/{s}/subagents/agent-1.jsonl",
+                      [{"type": "user", "sessionId": s, "cwd": "/w/outra"}])
+        self.coletar()
+        self.escrever(f"w-segredo/{s}/subagents/agent-2.jsonl", [resposta(67, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+
+    def par_no_temporario(self):
+        """Projeto "p" numa sessão que também passou por outro: o temporário dela vira um bloqueio de par."""
+        temp, s = "/x/Temp/claude/abc/scratchpad", "eeeeeeee-5555"
+        self.escrever(f"p/{s}.jsonl", [resposta(20, uso(), sessao=s, cwd="/w/p"),
+                                       resposta(21, uso(), sessao=s, cwd="/w/p"),
+                                       resposta(22, uso(), sessao=s, cwd="/w/q"),
+                                       resposta(23, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        self.assertIn(("par", f"{s}|{temp}"), self.esquecer(projeto="p")["blocos"])
+        self.assertNotIn(temp, self.cwds())
+        return temp, s
+
+    def test_voltar_a_sessao_tira_o_par(self):
+        temp, s = self.par_no_temporario()
+        self.assertGreater(esquecer.voltar(self.dados, sessao=s), 0)
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+        self.assertNotIn("/w/p", self.cwds())  # o pedido sobre a pasta continua
+
+    def test_voltar_tudo_tira_o_par(self):
+        temp, _ = self.par_no_temporario()
+        esquecer.voltar(self.dados, tudo=True)
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+        self.assertIn("/w/p", self.cwds())
+
     def cliente_inferido(self):
         cliente = self.tmp / "clientes" / "segredo"
         cliente.mkdir(parents=True)

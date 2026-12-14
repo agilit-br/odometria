@@ -2,8 +2,9 @@
 
 É a única parte que apaga dado da base. Apaga o que há e grava o bloqueio, para a coleta não trazer de volta.
 """
+import json
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 
 from . import coletar, comum, painel
 
@@ -15,6 +16,8 @@ class Recusa(Exception):
 def _pasta(texto):
     """Caminho como a base o guarda. Recusa o que apagaria o disco inteiro."""
     texto = str(texto).strip().replace("\\", "/")
+    if not texto:  # vazio viraria a pasta atual
+        raise Recusa("Informe a pasta.")
     if texto.startswith("~"):
         texto = comum.Path(texto).expanduser().as_posix()
     elif not re.match(r"([A-Za-z]:|/)", texto):
@@ -64,7 +67,11 @@ def _do_projeto(db, cfg, nome, pares):
     blocos = set()
     for sessao, cwd in achados:
         if classes[(sessao, cwd)][2] or not cwd or painel.RE_TEMPORARIO.search(cwd):
-            blocos.add(("sessao", sessao))  # quem decide o projeto aqui é a sessão, não a pasta
+            # quem decide o projeto aqui é a sessão: ela toda só se nada dela for de outro projeto
+            if {p for p in pares if p[0] == sessao} <= achados:
+                blocos.add(("sessao", sessao))
+            else:
+                blocos.add(("par", f"{sessao}|{coletar.chave_pasta(cwd or '')}"))
             continue
         chave = coletar.chave_pasta(cwd)
         abaixo = {p for p in pares if (coletar.chave_pasta(p[1] or "") + "/").startswith(chave + "/")}
@@ -86,7 +93,8 @@ def planejar(dados, pasta=None, sessao=None, projeto=None):
             blocos = _do_projeto(db, cfg, projeto or "", pares)
         novo = coletar.Bloqueios(coletar.meta(db, "instalacao_id"))
         novo.marcas = {novo.marca(t, v) for t, v in blocos}
-        atingidos = {p: n for p, n in pares.items() if novo.chamada(*p)}
+        _temporarios(novo, pares)
+        atingidos = {p: n for p, n in pares.items() if novo.motivo(*p)}
         _, agrupar = painel.agrupador(db, cfg)
         projetos = Counter()
         for p, n in atingidos.items():
@@ -95,6 +103,24 @@ def planejar(dados, pasta=None, sessao=None, projeto=None):
         db.close()
     return {"blocos": blocos, "chamadas": sum(atingidos.values()), "sessoes": len({s for s, _ in atingidos}),
             "projetos": projetos.most_common()}
+
+
+def _temporarios(bloqueio, pares):
+    """Marca as sessões cujo temporário vai junto. Devolve as marcas novas."""
+    cwds = defaultdict(set)
+    for sessao, cwd in pares:
+        cwds[sessao].add(cwd)
+    return [m for m in (bloqueio.temporario(s, c) for s, c in cwds.items()) if m]
+
+
+def _sem_clientes(db, cfg, bloqueio):
+    """Tira das sessões o cliente inferido cuja pasta foi esquecida."""
+    raizes = coletar.Inferencia(cfg.get("inferir_cliente")).raizes
+    for sessao, bruto in db.execute("SELECT sessao, clientes FROM sessoes").fetchall():
+        clientes = json.loads(bruto or "{}")
+        sobra = {n: v for n, v in clientes.items() if not any(bloqueio.pasta(f"{r}/{n}") for r in raizes)}
+        if sobra != clientes:
+            db.execute("UPDATE sessoes SET clientes=? WHERE sessao=?", (json.dumps(sobra), sessao))
 
 
 def exportacoes(dados):
@@ -111,20 +137,27 @@ def apagar(dados, blocos):
         try:
             db.execute("PRAGMA secure_delete=ON")
             bloqueio = coletar.bloqueios(db)
-            novos = [bloqueio.marca(t, v) for t, v in blocos]
-            db.executemany("INSERT OR IGNORE INTO bloqueios VALUES(?,?)", novos)
+            coletar.guardar_marcas(db, [bloqueio.marca(t, v) for t, v in blocos])
             bloqueio = coletar.bloqueios(db)
-            atingidos = [p for p in _pares(db) if bloqueio.chamada(*p)]
+            pares = _pares(db)
+            coletar.guardar_marcas(db, _temporarios(bloqueio, pares))
+            atingidos = [p for p in pares if bloqueio.motivo(*p)]
             sessoes = {s for s, _ in atingidos} | {v for t, v in blocos if t == "sessao"}
+            for sessao, cwd in atingidos:  # o resumo de cada chamada, para a cópia dela não voltar
+                motivo = bloqueio.motivo(sessao, cwd)
+                coletar.guardar_marcas(db, [bloqueio.marca(f"chamada:{motivo}", r[0]) for r in db.execute(
+                    "SELECT chave FROM chamadas WHERE sessao IS ? AND cwd IS ?", (sessao, cwd))])
             db.executemany("DELETE FROM chamadas WHERE sessao IS ? AND cwd IS ?", atingidos)
             for s in sessoes:
                 db.execute("DELETE FROM custo_claude WHERE sessao=?", (s,))
                 db.execute("DELETE FROM sessoes WHERE sessao=?", (s,))
                 if s:
                     db.execute("INSERT OR IGNORE INTO bloqueios VALUES(?,?)", bloqueio.marca("tocada", s))
+            esvaziadas = {c for _, c in atingidos} - {r[0] for r in db.execute("SELECT DISTINCT cwd FROM chamadas")}
             for (cwd,) in db.execute("SELECT cwd FROM pastas").fetchall():
-                if bloqueio.pasta(cwd):
+                if bloqueio.pasta(cwd) or cwd in esvaziadas:
                     db.execute("DELETE FROM pastas WHERE cwd=?", (cwd,))
+            _sem_clientes(db, comum.configuracao(dados), bloqueio)
             # o registro de arquivos traz caminhos; a próxima coleta relê o que há no disco, já filtrando
             db.execute("DELETE FROM arquivos")
             db.commit()
@@ -144,17 +177,22 @@ def voltar(dados, pasta=None, sessao=None, tudo=False):
         try:
             bloqueio = coletar.bloqueios(db)
             if tudo:
-                alvos = [m for m in bloqueio.marcas if m[0] != "tocada"]
+                alvos = [m for m in bloqueio.marcas if m[0] in ("arvore", "exata", "sessao", "par")]
             elif pasta is not None:
                 chave = _pasta(pasta)
                 alvos = [bloqueio.marca(t, chave) for t in ("arvore", "exata")]
             else:
-                alvos = [bloqueio.marca("sessao", (sessao or "").strip())]
+                alvo = (sessao or "").strip()
+                alvos = [bloqueio.marca("sessao", alvo)]
+                alvos += [bloqueio.marca("par", f"{alvo}|{c}") for c in  # os pares não se listam pelo resumo
+                          {coletar.chave_pasta(r[0] or "") for r in db.execute("SELECT DISTINCT cwd FROM chamadas")}]
             antes = db.total_changes
             db.executemany("DELETE FROM bloqueios WHERE tipo=? AND marca=?", alvos)
             saiu = db.total_changes - antes
-            if saiu:  # as sessões tocadas se refazem na releitura, a partir do que continua bloqueado
-                db.execute("DELETE FROM bloqueios WHERE tipo='tocada'")
+            if saiu:  # o que é derivado se refaz na releitura, a partir do que continua bloqueado
+                motivos = [m for _, m in alvos] + [m for t, m in bloqueio.marcas if t == "temp"]
+                db.executemany("DELETE FROM bloqueios WHERE tipo=?", [(f"chamada:{m}",) for m in motivos])
+                db.execute("DELETE FROM bloqueios WHERE tipo IN ('tocada','temp')")
                 db.execute("DELETE FROM arquivos")
             db.commit()
         finally:

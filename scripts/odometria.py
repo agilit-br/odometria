@@ -165,8 +165,10 @@ def rodar_esquecer(a):
     print(f"Chamadas a apagar: {plano['chamadas']}, de {plano['sessoes']} sessão(ões).")
     for nome, n in plano["projetos"]:
         print(f"  {nome}: {n}")
+    if plano["sessoes"]:
+        print(f"{plano['sessoes']} sessão(ões) perdem o título e a comparação com o contador nativo, inteiras.")
     print("Passam a não ser registradas:")
-    rotulos = {"arvore": "pasta e subpastas", "exata": "só a pasta", "sessao": "sessão"}
+    rotulos = {"arvore": "pasta e subpastas", "exata": "só a pasta", "sessao": "sessão", "par": "sessão numa pasta"}
     for tipo, valor in plano["blocos"]:
         print(f"  {rotulos[tipo]}: {valor}")
     antigos = esquecer.exportacoes(dados)

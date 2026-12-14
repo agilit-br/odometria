@@ -113,17 +113,19 @@ class Inferencia:
     Cada subpasta de uma pasta listada é um cliente (nomes começados por _ ou . ficam fora).
     """
 
-    def __init__(self, cfg):
-        self.nomes, partes = {}, []
+    def __init__(self, cfg, bloqueio=None):
+        self.nomes, partes, self.raizes = {}, [], []
         pastas = cfg.get("pastas") if isinstance(cfg, dict) else None
         for pasta in pastas if isinstance(pastas, list) else []:
             try:
                 pasta = Path(str(pasta)).expanduser()
                 if not pasta.is_dir():
                     continue
+                self.raizes.append(pasta.as_posix().rstrip("/"))
                 for d in pasta.iterdir():
                     if d.is_dir() and not d.name.startswith(("_", ".")):
-                        self.nomes.setdefault(d.name.lower(), d.name)
+                        if not (bloqueio and bloqueio.pasta(d.as_posix())):  # cliente esquecido não é inferido
+                            self.nomes.setdefault(d.name.lower(), d.name)
             except (RuntimeError, OSError):  # "~outro" sem esse usuário, pasta sem permissão
                 continue
             # os dois últimos nomes bastam: o mesmo lugar aparece com raízes diferentes nos comandos
@@ -159,6 +161,9 @@ def raiz_do_repositorio(cwd):
     return None
 
 
+RE_TEMPORARIO = re.compile(r"(?i)(/temp/claude(/|-)|^(/private)?/tmp/claude|^/var/folders/.*claude)")
+
+
 def chave_pasta(cwd):
     """A pasta como o bloqueio a compara. No Windows, maiúscula e minúscula são a mesma pasta."""
     cwd = str(cwd).replace("\\", "/").rstrip("/")
@@ -168,37 +173,95 @@ def chave_pasta(cwd):
 class Bloqueios:
     """O que a pessoa mandou esquecer. A base guarda só o resumo criptográfico, nunca o nome ou o caminho.
 
-    Tipos: "arvore" (pasta e subpastas), "exata" (só a pasta), "sessao" e "tocada" (sessão que passou pelo que foi
-    esquecido: fica sem título, sem contador nativo e sem toques; as chamadas de outras pastas ficam).
+    Pedidos: "arvore" (pasta e subpastas), "exata" (só a pasta), "sessao" e "par" (uma sessão numa pasta).
+    Derivados, refeitos pela coleta:
+    - "tocada": sessão que passou pelo esquecido; fica sem título, contador nativo e toques;
+    - "temp": sessão cujas pastas reais foram todas esquecidas; o que ela fez na pasta temporária vai junto;
+    - "chamada:<pedido>": a chamada barrada, para a cópia dela em outra sessão não trazê-la de volta.
     """
 
     def __init__(self, sal, marcas=()):
         self.sal, self.marcas = sal, set(marcas)
+        self.chaves = {m for t, m in self.marcas if t.startswith("chamada:")}
         self._pastas = {}
 
     def __bool__(self):
         return bool(self.marcas)
 
     def marca(self, tipo, valor):
-        return tipo, hashlib.sha256(f"{self.sal}|{tipo}|{valor}".encode("utf-8", "replace")).hexdigest()
+        base = tipo.split(":")[0]
+        return tipo, hashlib.sha256(f"{self.sal}|{base}|{valor}".encode("utf-8", "replace")).hexdigest()
 
     def pasta(self, cwd):
         if cwd not in self._pastas:
             partes = chave_pasta(cwd or "").split("/")
-            self._pastas[cwd] = bool(cwd) and (
-                self.marca("exata", "/".join(partes)) in self.marcas
-                or any(self.marca("arvore", "/".join(partes[:i])) in self.marcas for i in range(1, len(partes) + 1)))
+            alvos = [("exata", "/".join(partes))]
+            alvos += [("arvore", "/".join(partes[:i])) for i in range(1, len(partes) + 1)]
+            self._pastas[cwd] = next((m[1] for m in (self.marca(*a) for a in alvos) if m in self.marcas),
+                                     None) if cwd else None
         return self._pastas[cwd]
 
-    def sessao(self, sessao):
-        return self.marca("sessao", sessao) in self.marcas
+    def motivo(self, sessao, cwd):
+        """O pedido que cobre a chamada (o resumo dele), ou None."""
+        pedidos = [self.marca("sessao", sessao), self.marca("par", f"{sessao}|{chave_pasta(cwd or '')}")]
+        if cwd and RE_TEMPORARIO.search(cwd):
+            pedidos.append(self.marca("temp", sessao))
+        return next((m[1] for m in pedidos if m in self.marcas), None) or self.pasta(cwd)
 
-    def chamada(self, sessao, cwd):
-        return self.sessao(sessao) or self.pasta(cwd)
+    def esquecida(self, chave):
+        return self.marca("chamada", chave)[1] in self.chaves
+
+    def tocou(self, sessao, cwds):
+        return (self.marca("sessao", sessao) in self.marcas or self.marca("tocada", sessao) in self.marcas
+                or any(self.motivo(sessao, c) for c in cwds))
+
+    def temporario(self, sessao, cwds):
+        """Se todas as pastas reais da sessão foram esquecidas, a temporária dela também é. Devolve a marca."""
+        reais = [c for c in cwds if c and not RE_TEMPORARIO.search(c)]
+        marca = self.marca("temp", sessao)
+        if reais:
+            if all(self.motivo(sessao, c) for c in reais):
+                self.marcas.add(marca)
+                return marca
+            self.marcas.discard(marca)
+        return None
 
 
 def bloqueios(db):
     return Bloqueios(meta(db, "instalacao_id"), db.execute("SELECT tipo, marca FROM bloqueios").fetchall())
+
+
+def guardar_marcas(db, marcas):
+    db.executemany("INSERT OR IGNORE INTO bloqueios VALUES(?,?)", list(marcas))
+
+
+def aprender(db, bloqueio, lidas):
+    """1.ª passada sobre o que mudou: o que um arquivo revela vale para todos, seja qual for a ordem de leitura."""
+    locais, chamadas, vistas = defaultdict(set), [], set()
+    for _, _, (novas, titulos, custos, toques, _, pastas) in lidas:
+        for sessao, cwds in pastas.items():
+            locais[sessao] |= cwds
+        chamadas += novas.values()
+        vistas.update(pastas, titulos, custos, toques, (c["sessao"] for c in novas.values()))
+    for sessao in vistas:  # na base só há o que não foi esquecido: uma pasta real ali desfaz o "temp"
+        cwds = locais[sessao] | {r[0] for r in db.execute("SELECT DISTINCT cwd FROM chamadas WHERE sessao=?", (sessao,))}
+        temp = bloqueio.marca("temp", sessao)
+        if bloqueio.temporario(sessao, cwds):
+            guardar_marcas(db, [temp])
+        elif temp not in bloqueio.marcas:
+            db.execute("DELETE FROM bloqueios WHERE tipo=? AND marca=?", temp)
+    tocadas = {s for s in vistas if bloqueio.tocou(s, locais.get(s, ()))}
+    novas_marcas = set()
+    for c in chamadas:
+        motivo = bloqueio.motivo(c["sessao"], c["cwd"])
+        if motivo:
+            novas_marcas.add(bloqueio.marca(f"chamada:{motivo}", c["chave"]))
+    bloqueio.chaves |= {m for _, m in novas_marcas}
+    tocadas |= {c["sessao"] for c in chamadas if bloqueio.esquecida(c["chave"])}
+    novas_marcas |= {bloqueio.marca("tocada", s) for s in tocadas}
+    bloqueio.marcas |= novas_marcas
+    guardar_marcas(db, novas_marcas)
+    return tocadas
 
 
 def ler_arquivo(arq, inferencia, de_subagente):
@@ -421,8 +484,9 @@ def coletar(dados=None, projetos=None):
 
 def _coletar(dados, projetos):
     precos = comum.precos(dados)
-    inferencia = Inferencia(comum.configuracao(dados).get("inferir_cliente"))
     db = abrir_base(dados)
+    bloqueio = bloqueios(db)
+    inferencia = Inferencia(comum.configuracao(dados).get("inferir_cliente"), bloqueio)
     if meta(db, "cobertura_desde") is None:
         # antes disso a limpeza do Claude Code já podia ter apagado transcrições. No máximo 30 dias para trás:
         # quem subiu a retenção há pouco não tem mais que o padrão
@@ -440,41 +504,50 @@ def _coletar(dados, projetos):
     sessoes_tocadas, cwds = set(), set()
     respostas_novas = sem_uso_novas = 0
     upsert = sql_upsert()
-    bloqueio = bloqueios(db)
     if bloqueio:  # o que entra e sai na mesma coleta não pode ficar em página livre do arquivo
         db.execute("PRAGMA secure_delete=ON")
-    atingidas = set()
-
-    for arq in sorted(projetos.rglob("*.jsonl")):
-        try:
-            st = arq.stat()
-            arquivos += 1
-            partes = arq.relative_to(projetos).parts
-            if principal(arq.relative_to(projetos)):
-                mais_antiga = min(mais_antiga or st.st_mtime, st.st_mtime)
-            caminho = arq.as_posix()
-            oculto = "#" + bloqueio.marca("arquivo", caminho)[1]  # o caminho traz o nome da pasta do projeto
-            if conhecidos.get(oculto) == (st.st_size, st.st_mtime_ns):
-                continue  # transcrição do que foi esquecido: também não conta como atividade recente
-            if conhecidos.get(caminho) == (st.st_size, st.st_mtime_ns):
-                mais_nova = max(mais_nova or 0, st.st_mtime)
+    def mudados():
+        """(arquivo, stat, conteúdo lido) do que é novo ou mudou desde a última coleta."""
+        nonlocal arquivos, falhas, mais_nova, mais_antiga
+        for arq in sorted(projetos.rglob("*.jsonl")):
+            try:
+                st = arq.stat()
+                arquivos += 1
+                partes = arq.relative_to(projetos).parts
+                if principal(arq.relative_to(projetos)):
+                    mais_antiga = min(mais_antiga or st.st_mtime, st.st_mtime)
+                caminho = arq.as_posix()
+                marca = bloqueio.marca("arquivo", caminho)[1]
+                igual = (st.st_size, st.st_mtime_ns)
+                if conhecidos.get("#!" + marca) == igual:
+                    continue  # transcrição do que foi esquecido: também não conta como atividade recente
+                if igual in (conhecidos.get("#" + marca), conhecidos.get(caminho)):
+                    mais_nova = max(mais_nova or 0, st.st_mtime)
+                    continue
+                conteudo = ler_arquivo(arq, inferencia, "subagents" in partes or "workflows" in partes)
+            except Exception:  # arquivo ilegível fica de fora, sem parar as outras transcrições
+                falhas += 1
                 continue
-            chamadas, titulos, custos, toques, resumo, locais = ler_arquivo(
-                arq, inferencia, "subagents" in partes or "workflows" in partes)
-            tocadas = set()
-            if bloqueio:
-                vistas = set(locais) | set(titulos) | set(custos) | set(toques)
-                vistas.update(c["sessao"] for c in chamadas.values())
-                tocadas = {s for s in vistas if bloqueio.sessao(s) or bloqueio.marca("tocada", s) in bloqueio.marcas
-                           or any(map(bloqueio.pasta, locais.get(s, ())))}
-                chamadas = {k: c for k, c in chamadas.items() if not bloqueio.chamada(c["sessao"], c["cwd"])}
-                titulos, custos, toques = ({s: v for s, v in x.items() if s not in tocadas}
-                                           for x in (titulos, custos, toques))
-            if not tocadas:
-                mais_nova = max(mais_nova or 0, st.st_mtime)
-        except Exception:  # arquivo ilegível fica de fora, sem parar as outras transcrições
-            falhas += 1
-            continue
+            yield arq, st, conteudo
+
+    atingidas = set()
+    lidas = mudados()
+    if bloqueio:
+        lidas = [(a, st, c) for a, st, c in lidas]
+        atingidas = aprender(db, bloqueio, lidas)
+
+    for arq, st, (chamadas, titulos, custos, toques, resumo, pastas) in lidas:
+        caminho = gravado = arq.as_posix()
+        if bloqueio:  # o caminho traz o nome da pasta do projeto: havendo bloqueio, nenhum é gravado em claro
+            tocadas = atingidas & (set(titulos) | set(custos) | set(toques) | set(pastas)
+                                   | {c["sessao"] for c in chamadas.values()})
+            gravado = ("#!" if tocadas else "#") + bloqueio.marca("arquivo", caminho)[1]
+            chamadas = {k: c for k, c in chamadas.items()
+                        if not (bloqueio.motivo(c["sessao"], c["cwd"]) or bloqueio.esquecida(c["chave"]))}
+            titulos, custos, toques = ({s: v for s, v in x.items() if s not in tocadas}
+                                       for x in (titulos, custos, toques))
+        if not gravado.startswith("#!"):
+            mais_nova = max(mais_nova or 0, st.st_mtime)
         db.execute("SAVEPOINT arquivo")
         try:
             lidos += 1
@@ -493,16 +566,18 @@ def _coletar(dados, projetos):
                     db.execute("INSERT OR REPLACE INTO custo_claude VALUES(?,?,?,?)",
                                (sessao, c.get("totalCostUSD") or 0, int(bool(c.get("hasUnknownModelCost"))),
                                 json.dumps(c.get("modelUsage") or {})))
-            anterior = db.execute("SELECT toques FROM arquivos WHERE caminho=?", (caminho,)).fetchone()
+            versoes = [caminho]
+            if bloqueio:
+                marca = gravado.lstrip("#!")
+                versoes += ["#" + marca, "#!" + marca]
+            onde = f"caminho IN ({','.join('?' * len(versoes))})"
+            anterior = db.execute(f"SELECT toques FROM arquivos WHERE {onde}", versoes).fetchone()
             sessoes_tocadas.update(toques)
             sessoes_tocadas.update(json.loads(anterior[0]) if anterior and anterior[0] else {})
-            if tocadas:
-                atingidas |= tocadas
-                db.executemany("INSERT OR IGNORE INTO bloqueios VALUES(?,?)",
-                               [bloqueio.marca("tocada", s) for s in tocadas])
-                db.execute("DELETE FROM arquivos WHERE caminho=?", (caminho,))
+            if bloqueio:
+                db.execute(f"DELETE FROM arquivos WHERE {onde}", versoes)
             db.execute("INSERT OR REPLACE INTO arquivos VALUES(?,?,?,?,?,?,?,?)",
-                       (oculto if tocadas else caminho, st.st_size, st.st_mtime_ns, json.dumps(toques), *resumo))
+                       (gravado, st.st_size, st.st_mtime_ns, json.dumps(toques), *resumo))
         except (sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError):
             db.execute("ROLLBACK TO arquivo")  # fica de fora e é tentado de novo na próxima coleta
             falhas += 1
@@ -515,6 +590,12 @@ def _coletar(dados, projetos):
         db.execute("DELETE FROM custo_claude WHERE sessao=?", (sessao,))
         db.execute("DELETE FROM sessoes WHERE sessao=?", (sessao,))
     sessoes_tocadas -= atingidas
+    if atingidas:  # toques gravados antes, quando ainda não se sabia que a sessão passou pelo esquecido
+        for caminho, bruto in db.execute("SELECT caminho, toques FROM arquivos").fetchall():
+            toques = json.loads(bruto or "{}")
+            if atingidas & set(toques):
+                sobra = {s: v for s, v in toques.items() if s not in atingidas}
+                db.execute("UPDATE arquivos SET toques=? WHERE caminho=?", (json.dumps(sobra), caminho))
 
     # contagem por sessão = soma dos arquivos; o maior valor já visto fica, mesmo que o arquivo suma
     if sessoes_tocadas:

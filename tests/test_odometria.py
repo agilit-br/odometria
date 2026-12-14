@@ -1325,6 +1325,98 @@ class Esquecer(Base):
         self.assertEqual(self.consulta(f"SELECT * FROM sessoes WHERE sessao='{sessao}'"), [])
         self.sem_rastro()
 
+    def test_arquivo_sem_cwd_na_pasta_esquecida_nao_grava_o_caminho(self):
+        self.escrever("w-segredo/aaaaaaaa-1111/subagents/workflows/wf_1/journal.jsonl", [{"type": "result"}])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.reler_tudo()
+        self.sem_rastro()
+
+    def test_copia_em_outra_sessao_nao_traz_de_volta(self):
+        copia = [{"type": "custom-title", "sessionId": "cccccccc-3333", "customTitle": "fork segredo"},
+                 resposta(1, uso(), sessao="cccccccc-3333", cwd="/w/livre", ts="2026-12-02T10:00:00Z")]
+        self.escrever("w-livre/cccccccc-3333.jsonl", copia)
+        self.coletar()
+        self.esquecer(sessao="aaaaaaaa-1111")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.sem_rastro()
+        self.escrever("w-livre/dddddddd-4444.jsonl", [resposta(1, uso(), sessao="dddddddd-4444", cwd="/w/livre")])
+        self.coletar()  # cópia que só aparece depois
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_voltar_traz_tambem_o_que_foi_barrado_como_copia(self):
+        self.esquecer(sessao="aaaaaaaa-1111")
+        esquecer.voltar(self.dados, sessao="aaaaaaaa-1111")
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+
+    def test_projeto_nao_leva_outra_pasta_da_mesma_sessao(self):
+        s = "eeeeeeee-5555"
+        temp = "/x/Temp/claude/abc/scratchpad"
+        linhas = [resposta(20, uso(), sessao=s, cwd="/w/p"), resposta(21, uso(), sessao=s, cwd="/w/p"),
+                  resposta(22, uso(), sessao=s, cwd="/w/q"), resposta(23, uso(), sessao=s, cwd=temp)]
+        self.escrever(f"p/{s}.jsonl", linhas)
+        self.coletar()
+        self.esquecer(projeto="p")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/q", "/w/segredo"])
+        self.escrever(f"p/{s}.jsonl", linhas + [resposta(24, uso(), sessao=s, cwd="/w/q")])
+        self.coletar()
+        self.assertEqual(self.cwds().count("/w/q"), 2)
+
+    def test_temporario_de_sessao_toda_esquecida_vai_junto(self):
+        temp = "/x/Temp/claude/abc/scratchpad"
+        self.escrever("w-segredo/aaaaaaaa-1111/subagents/agent-1.jsonl",
+                      [resposta(30, uso(), sessao="aaaaaaaa-1111", cwd=temp)])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        s = "99999999-0000"  # sessão nova, com o temporário num arquivo separado
+        self.escrever(f"n/{s}.jsonl", [resposta(31, uso(), sessao=s, cwd="/w/segredo")])
+        self.escrever(f"n/{s}/subagents/agent-1.jsonl", [resposta(32, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.escrever(f"n/{s}/subagents/agent-2.jsonl", [resposta(33, uso(), sessao=s, cwd=temp)])
+        self.coletar()  # só o temporário é novo nesta coleta
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def cliente_inferido(self):
+        cliente = self.tmp / "clientes" / "segredo"
+        cliente.mkdir(parents=True)
+        cfg = {"inferir_cliente": {"pastas": [(self.tmp / "clientes").as_posix()]},
+               "regras": [{"padrao": "/w/suporte", "area": "Suporte", "sub": "@inferir"}]}
+        (self.dados / "config.json").write_text(json.dumps(cfg), "utf-8")
+        ler = [{"type": "tool_use", "name": "Read", "input": {"file_path": f"{cliente.as_posix()}/a{i}.txt"}}
+               for i in range(3)]
+        return cliente, ler
+
+    def clientes(self):
+        return [r[0] for r in self.consulta("SELECT clientes FROM sessoes") if "segredo" in r[0]]
+
+    def test_pasta_de_cliente_inferido_sai_da_base_e_do_painel(self):
+        cliente, ler = self.cliente_inferido()
+        self.escrever("s/ffffffff-6666.jsonl",
+                      [resposta(40, uso(), sessao="ffffffff-6666", cwd="/w/suporte", content=ler)])
+        self.coletar()
+        self.assertTrue(self.clientes())
+        self.esquecer(pasta=cliente.as_posix())
+        self.reler_tudo()
+        self.assertEqual(self.clientes(), [])
+        self.assertIn("/w/suporte", self.cwds())
+
+    def test_sessao_mista_nao_guarda_toques(self):
+        cliente, ler = self.cliente_inferido()
+        self.esquecer(pasta="/w/segredo")
+        s = "77777777-8888"
+        self.escrever(f"m/{s}.jsonl", [resposta(50, uso(), sessao=s, cwd="/w/suporte", content=ler)])
+        self.coletar()  # o principal entra antes de a sessão tocar o esquecido
+        self.escrever(f"m/{s}/subagents/agent-1.jsonl", [resposta(51, uso(), sessao=s, cwd="/w/segredo")])
+        self.coletar()
+        self.assertEqual(self.clientes(), [])
+        self.assertEqual([r for r in self.consulta("SELECT toques FROM arquivos") if s in r[0]], [])
+
     def test_voltar_a_registrar(self):
         self.esquecer(pasta="/w/segredo")
         self.assertGreater(esquecer.voltar(self.dados, pasta="/w/segredo"), 0)
@@ -1335,7 +1427,7 @@ class Esquecer(Base):
         self.assertEqual(esquecer.voltar(self.dados, pasta="/w/segredo"), 0)
 
     def test_pedido_que_nao_da_para_atender(self):
-        for alvo in ({"pasta": "/"}, {"pasta": "C:/"}, {"sessao": "nada"}, {"projeto": "nada"}, {"projeto": ""}):
+        for alvo in ({"pasta": "/"}, {"pasta": ""}, {"pasta": "C:/"}, {"sessao": "nada"}, {"projeto": "nada"}, {"projeto": ""}):
             with self.assertRaises(esquecer.Recusa, msg=alvo):
                 esquecer.planejar(self.dados, **alvo)
 
@@ -1365,6 +1457,7 @@ class Esquecer(Base):
         r = rodar("--pasta", "/w/segredo")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Nada foi apagado", r.stdout)
+        self.assertIn("perdem o título", r.stdout)
         self.assertEqual(len(self.cwds()), 2)
         r = rodar("--pasta", "/w/segredo", "--confirmar")
         self.assertEqual(r.returncode, 0, r.stderr)

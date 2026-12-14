@@ -10,6 +10,7 @@ from . import coletar, comum, cotacao, indicadores, tema
 FAMILIAS = tema.SERIES[:-1]  # ordem fixa = cor fixa; o resto é "outros"
 MINIMO_TOQUES = 3
 RE_TEMPORARIO = re.compile(r"(?i)(/temp/claude(/|-)|^(/private)?/tmp/claude|^/var/folders/.*claude)")
+ESPECIAIS = {"@sem": "(sem pasta)", "@casa": "(pasta pessoal)", "@temporario": "(temporário)"}
 RE_WORKTREE = re.compile(r"/\.claude/worktrees/.*$")
 GENERICAS = {"documents", "documentos", "desktop", "downloads", "users", "home", "dev", "projects", "projetos",
              "repos", "code", "src", "workspace", "git", "github"}

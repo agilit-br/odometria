@@ -7,7 +7,7 @@ from pathlib import Path
 
 from . import coletar, comum, painel
 
-ESPECIAIS = {"@sem": "(sem pasta)", "@casa": "(pasta pessoal)", "@temporario": "(temporário)"}
+ESPECIAIS = painel.ESPECIAIS
 COLUNAS = ("data momento sessao titulo projeto pasta caminho modelo origem skill agente plugin mcp chamadas "
            "tokens_entrada tokens_saida tokens_cache_lido tokens_cache_escrito tokens_cache_5m tokens_cache_1h "
            "buscas_web velocidade geo custo_usd").split()

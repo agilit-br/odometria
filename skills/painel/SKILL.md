@@ -1,6 +1,6 @@
 ---
 name: painel
-description: Abre o painel local da OdometrIA, com o histórico de uso e o custo equivalente do Claude Code, e faz a configuração inicial (plano e retenção). Use quando pedirem "odometria", "painel de consumo", "exportar o consumo", "quanto gastei no Claude", "quanto usei de tokens", "custo por projeto", "usage dashboard", ou para a demonstração com dados inventados.
+description: Abre o painel local da OdometrIA, com o histórico de uso e o custo equivalente do Claude Code, e faz a configuração inicial (plano e retenção). Também apaga da base uma pasta, sessão ou projeto ("esquece este cliente na OdometrIA"). Use quando pedirem "odometria", "painel de consumo", "exportar o consumo", "quanto gastei no Claude", "quanto usei de tokens", "custo por projeto", "usage dashboard", ou para a demonstração com dados inventados.
 ---
 
 # OdometrIA: painel
@@ -46,6 +46,23 @@ certos, para o Excel em português). Informe o caminho do arquivo e
 quantas linhas saíram. Se a pessoa disser que vai enviar o arquivo a alguém, ofereça `--ocultar` antes: ele
 troca nomes por códigos e tira títulos e caminhos, mas datas e volumes continuam. Para um resumo pronto por
 dia e projeto, o botão "Exportar CSV" do painel basta.
+
+## Esquecer
+
+Para apagar uma pasta, sessão ou projeto da base e não registrar mais, use `esquecer` com um destes:
+`--pasta caminho` (ela e as subpastas; passe o caminho inteiro, no Windows como `C:/pasta`), `--sessao` (id, os 8
+primeiros caracteres ou o título exato) ou `--projeto nome` (como aparece no painel).
+
+1. Rode **sem** `--confirmar`. Nada muda: o comando mostra quantas chamadas sairiam, de quais projetos, e o que
+   deixa de ser registrado.
+2. Mostre a saída à pessoa e diga que apagar não tem volta para o que o Claude Code já limpou do disco.
+3. **Somente com um sim explícito** depois dessa saída, repita com `--confirmar`.
+
+Para voltar a registrar: `esquecer --voltar` com `--pasta`, `--sessao` (id inteiro) ou `--tudo`. O que saiu só
+volta se a transcrição ainda existir.
+
+Diga, quando valer: as transcrições do Claude Code não são tocadas; CSV ou JSON já exportado não muda; um cliente
+descoberto pelos arquivos tocados perde as sessões atuais, mas sessões novas dele voltam a entrar.
 
 ## Moeda
 

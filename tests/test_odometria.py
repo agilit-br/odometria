@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
-from odm import coletar, comum, cotacao, demo, exportar, indicadores, painel, tema  # noqa: E402
+from odm import coletar, comum, cotacao, demo, esquecer, exportar, indicadores, painel, tema  # noqa: E402
 import odometria  # noqa: E402
 
 PRECOS = comum.ler_json(comum.SCRIPTS / "precos.json", None)
@@ -1211,6 +1211,196 @@ class TrocaDeTema(Base):
         self.assertNotEqual(rodar("--manter", "atual").returncode, 0)
         self.assertEqual(rodar("--desistir").returncode, 0)
         self.assertEqual((self.tema(), self.backup()), (A, None))
+
+class Esquecer(Base):
+    def setUp(self):
+        super().setUp()
+        self.alvo = self.escrever("w-segredo/aaaaaaaa-1111.jsonl", [
+            {"type": "custom-title", "sessionId": "aaaaaaaa-1111", "customTitle": "assunto segredo"},
+            resposta(1, uso(), sessao="aaaaaaaa-1111", cwd="/w/segredo")])
+        self.escrever("w-livre/bbbbbbbb-2222.jsonl", [resposta(2, uso(), sessao="bbbbbbbb-2222", cwd="/w/livre")])
+        self.coletar()
+
+    def cwds(self):
+        return sorted(r[0] for r in self.consulta("SELECT cwd FROM chamadas"))
+
+    def esquecer(self, **alvo):
+        plano = esquecer.planejar(self.dados, **alvo)
+        self.assertTrue(esquecer.apagar(self.dados, plano["blocos"]))
+        self.coletar()
+        return plano
+
+    def reler_tudo(self):
+        with mock.patch.object(coletar, "VERSAO_LEITOR", "outra"):
+            self.coletar()
+
+    def sem_rastro(self, palavra="segredo"):
+        saida = painel.gerar(self.dados)
+        arquivo, _ = exportar.gerar(self.dados, saida=self.tmp / "e.csv")
+        for f in [saida, arquivo, *self.dados.glob("consumo.db*")]:
+            self.assertNotIn(palavra.encode(), f.read_bytes(), f.name)
+
+    def test_planejar_nao_muda_nada(self):
+        plano = esquecer.planejar(self.dados, pasta="/w/segredo")
+        self.assertEqual((plano["chamadas"], plano["sessoes"]), (1, 1))
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+
+    def test_pasta_apagada_nao_volta(self):
+        self.esquecer(pasta="/w/segredo/")
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.sem_rastro()
+        os.utime(self.alvo, (1, 2_000_000_000))  # transcrição mexida: é relida
+        self.coletar()
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.sem_rastro()
+
+    def test_subpasta_nova_nao_e_registrada(self):
+        self.esquecer(pasta="/w/segredo")
+        self.escrever("w-segredo-sub/cccccccc-3333.jsonl", [
+            {"type": "ai-title", "sessionId": "cccccccc-3333", "aiTitle": "outro segredo"},
+            resposta(3, uso(), sessao="cccccccc-3333", cwd="/w/segredo/sub")])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.sem_rastro()
+
+    def test_pasta_vizinha_com_o_mesmo_comeco_fica(self):
+        self.escrever("v/dddddddd-4444.jsonl", [resposta(4, uso(), sessao="dddddddd-4444", cwd="/w/segredo2")])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo2"])
+
+    def test_sessao_pelo_comeco_do_id_e_pelo_titulo(self):
+        for alvo in ("aaaaaaaa", "Assunto Segredo"):
+            self.assertEqual(esquecer.planejar(self.dados, sessao=alvo)["blocos"], [("sessao", "aaaaaaaa-1111")])
+        self.esquecer(sessao="aaaaaaaa")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.sem_rastro("assunto segredo")
+
+    def test_projeto_de_regra_leva_as_pastas_dele(self):
+        regra = {"padrao": "/w/(segredo)", "area": "Clientes", "sub": r"\1"}
+        (self.dados / "config.json").write_text(json.dumps({"regras": [regra]}), "utf-8")
+        plano = self.esquecer(projeto="Clientes/segredo")
+        self.assertEqual(plano["blocos"], [("arvore", "/w/segredo")])
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_projeto_de_pasta_mae_nao_leva_os_filhos_de_outro_projeto(self):
+        self.escrever("w/eeeeeeee-5555.jsonl", [resposta(5, uso(), sessao="eeeeeeee-5555", cwd="/w/mae")])
+        self.escrever("f/ffffffff-6666.jsonl", [resposta(6, uso(), sessao="ffffffff-6666", cwd="/w/mae/filho")])
+        regra = {"padrao": "/w/mae/filho", "area": "Outro"}
+        (self.dados / "config.json").write_text(json.dumps({"regras": [regra]}), "utf-8")
+        self.coletar()
+        plano = self.esquecer(projeto="mae")
+        self.assertEqual(plano["blocos"], [("exata", "/w/mae")])
+        self.assertIn("/w/mae/filho", self.cwds())
+        self.assertNotIn("/w/mae", self.cwds())
+
+    def test_sessao_mista_perde_titulo_e_contador_e_mantem_o_resto(self):
+        sessao = "99999999-7777"
+        self.escrever(f"m/{sessao}.jsonl", [
+            {"type": "custom-title", "sessionId": sessao, "customTitle": "mistura segredo"},
+            {"type": "cost-state", "sessionId": sessao, "totalCostUSD": 1, "modelUsage": {}},
+            resposta(7, uso(), sessao=sessao, cwd="/w/livre")])
+        # o subagente, lido antes do arquivo principal, é o único que passou pela pasta esquecida
+        self.escrever(f"m/{sessao}/subagents/agent-1.jsonl", [resposta(8, uso(), sessao=sessao, cwd="/w/segredo")])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/livre"])
+        self.assertEqual(self.consulta(f"SELECT * FROM custo_claude WHERE sessao='{sessao}'"), [])
+        self.assertEqual(self.consulta(f"SELECT * FROM sessoes WHERE sessao='{sessao}'"), [])
+        self.sem_rastro()
+
+    def test_sessao_mista_nova_depois_do_bloqueio(self):
+        self.esquecer(pasta="/w/segredo")
+        sessao = "88888888-7777"
+        self.escrever(f"m/{sessao}.jsonl", [
+            {"type": "custom-title", "sessionId": sessao, "customTitle": "mistura segredo"},
+            {"type": "cost-state", "sessionId": sessao, "totalCostUSD": 1, "modelUsage": {}},
+            resposta(9, uso(), sessao=sessao, cwd="/w/livre")])
+        self.escrever(f"m/{sessao}/subagents/agent-1.jsonl", [resposta(10, uso(), sessao=sessao, cwd="/w/segredo")])
+        self.coletar()  # o bloqueio desta sessão só é descoberto no meio da coleta
+        self.assertEqual(self.consulta(f"SELECT * FROM custo_claude WHERE sessao='{sessao}'"), [])
+        self.assertEqual(self.consulta(f"SELECT * FROM sessoes WHERE sessao='{sessao}'"), [])
+        self.sem_rastro()
+
+    def test_voltar_a_registrar(self):
+        self.esquecer(pasta="/w/segredo")
+        self.assertGreater(esquecer.voltar(self.dados, pasta="/w/segredo"), 0)
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+        self.assertEqual(self.consulta("SELECT titulo FROM sessoes WHERE sessao='aaaaaaaa-1111'"),
+                         [("assunto segredo",)])
+        self.assertEqual(esquecer.voltar(self.dados, pasta="/w/segredo"), 0)
+
+    def test_pedido_que_nao_da_para_atender(self):
+        for alvo in ({"pasta": "/"}, {"pasta": "C:/"}, {"sessao": "nada"}, {"projeto": "nada"}, {"projeto": ""}):
+            with self.assertRaises(esquecer.Recusa, msg=alvo):
+                esquecer.planejar(self.dados, **alvo)
+
+    def test_coleta_em_andamento_nao_muda_nada(self):
+        (self.dados / "coleta.lock").write_text("")
+        self.assertFalse(esquecer.apagar(self.dados, [("arvore", "/w/segredo")]))
+        (self.dados / "coleta.lock").unlink()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+
+    def test_esquecido_recente_nao_vira_coletor_atrasado(self):
+        # o que sobrou é antigo (igual à data da última chamada); só o esquecido tem arquivo novo
+        ts = 1_796_119_200  # 2026-12-01T10:00:00Z
+        os.utime(self.projetos / "w-livre/bbbbbbbb-2222.jsonl", (ts, ts))
+        self.esquecer(pasta="/w/segredo")
+        os.utime(self.alvo, (1, 2_000_000_000))
+        for _ in range(2):  # na 1.ª o arquivo é relido; na 2.ª, pulado
+            self.coletar()
+            alertas = self.consulta("SELECT alertas FROM coletas ORDER BY rowid DESC LIMIT 1")[0][0]
+            self.assertNotIn("coletor_atrasado", alertas)
+
+    def test_linha_de_comando_so_apaga_com_confirmar(self):
+        import subprocess
+        (self.tmp / "claude").mkdir()
+        shutil.copytree(self.projetos, self.tmp / "claude" / "projects")
+        rodar = lambda *a: subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "esquecer", *a],
+                                          capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))
+        r = rodar("--pasta", "/w/segredo")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Nada foi apagado", r.stdout)
+        self.assertEqual(len(self.cwds()), 2)
+        r = rodar("--pasta", "/w/segredo", "--confirmar")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.cwds(), ["/w/livre"])
+        self.assertNotEqual(rodar("--tudo").returncode, 0)
+        self.assertEqual(rodar("--tudo", "--voltar").returncode, 0)
+
+
+class AvisoDePython(Base):
+    """O gancho síncrono do SessionStart: o único que consegue mostrar mensagem à pessoa."""
+
+    def rodar(self):
+        import subprocess
+        bash = shutil.which("bash")
+        if not bash or "system32" in bash.lower():  # o bash do WSL não é o que o Claude Code usa
+            git = shutil.which("git")
+            bash = git and str(Path(git).resolve().parent.parent / "bin" / "bash.exe")
+        if not bash or not Path(bash).exists():
+            self.skipTest("sem bash")
+        ganchos = comum.ler_json(comum.SCRIPTS.parent / "hooks" / "hooks.json", None)["hooks"]["SessionStart"]
+        sincronos = [h for g in ganchos for h in g["hooks"] if not h.get("async")]
+        self.assertEqual(len(sincronos), 1)
+        env = dict(os.environ, PATH=str(self.tmp / "vazio"), ODOMETRIA_DIR=self.dados.as_posix())
+        return subprocess.run([bash, "-c", sincronos[0]["command"]], capture_output=True, text=True,
+                              encoding="utf-8", env=env)
+
+    def test_sem_python_avisa(self):
+        r = self.rodar()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Python", json.loads(r.stdout)["systemMessage"])
+
+    def test_com_base_nao_procura_python(self):
+        (self.dados / "consumo.db").write_bytes(b"")
+        r = self.rodar()
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
 
 if __name__ == "__main__":
     unittest.main()

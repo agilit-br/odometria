@@ -47,6 +47,7 @@ transcrição ainda exista. Se passar mais que o prazo de retenção sem nenhuma
 | "mostra o painel de demonstração" | o mesmo painel com dados inventados |
 | `/odometria:tema` | veste o painel com as suas cores e a sua fonte |
 | "agrupa o painel por cliente" | regras próprias de agrupamento |
+| "esquece este projeto na OdometrIA" | apaga da base e não registra mais, depois de mostrar o que sai |
 
 O painel tem português e inglês, modo claro e escuro, filtro por mês e três frases no topo dizendo onde foi
 o consumo.
@@ -113,6 +114,26 @@ datas e volumes continuam lá.
 `velocidade`, `geo`, `skill`, `agente`, `plugin`, `mcp` e `custo`. Os títulos estão em `sessoes`. Abra só
 para leitura: o agrupamento por projeto é calculado na hora e não está gravado ali.
 
+## Esquecer
+
+Para tirar uma pasta, uma sessão ou um projeto da base, e não registrar mais:
+
+```
+python scripts/odometria.py esquecer --pasta CAMINHO | --sessao ID_OU_TÍTULO | --projeto NOME
+```
+
+Sem `--confirmar`, o comando só mostra o que seria apagado. Com ele, apaga as chamadas, o título da sessão e os
+registros de arquivo, e gera o painel de novo. A base passa a guardar um resumo criptográfico do que foi
+esquecido, sem o nome nem o caminho, para a coleta não trazer de volta. Uma sessão que passou pela pasta
+esquecida e por outras perde o título e a comparação com o contador nativo; as chamadas das outras pastas ficam.
+
+`--voltar` (com `--pasta`, `--sessao` com o id inteiro, ou `--tudo`) volta a registrar. O apagado só retorna se a
+transcrição ainda existir.
+
+O que o comando não faz: apagar as transcrições do Claude Code, mudar um CSV ou JSON já exportado, ou reconhecer
+sessões novas de um cliente descoberto só pelos arquivos tocados. O `--projeto` usa o agrupamento do momento do
+pedido: uma pasta nova desse projeto, fora das já bloqueadas, volta a ser registrada.
+
 ## O que o número é
 
 É quanto o seu uso custaria ao preço de API. **Não é a sua fatura.** Quem paga assinatura não paga esse valor.
@@ -150,7 +171,8 @@ Limites que vale saber antes de confiar:
 ## Onde ficam os dados
 
 Em `~/.odometria/` (ou na pasta da variável `ODOMETRIA_DIR`). Fica fora da pasta do plugin de propósito:
-desinstalar não apaga o seu histórico. Para apagar tudo, remova essa pasta.
+desinstalar não apaga o seu histórico. Para apagar tudo, remova essa pasta. Para apagar uma parte, veja
+*Esquecer*.
 
 ## Configuração
 
@@ -228,7 +250,7 @@ OdometrIA (odômetro, "odometer", ending in IA, Portuguese for AI) is a family o
 single-file dashboard: API-equivalent cost by project, model, session, subagent, skill and advisor. It keeps
 the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
 Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
-BRL and peso views, which can be turned off. The dashboard has
+BRL and peso views, which can be turned off. An `esquecer` (forget) command deletes a folder, session or project from the local database and keeps it from being collected again. The dashboard has
 an English view. An Indicators tab shows the month projection (last 7 full days), net cache savings, a model-switch simulation (same tokens, other price), a day × hour grid and the most expensive sessions. A Diagnostics tab explains why a month may be partial (in progress, before the first collection, or a
 collection gap) and lists ready-to-paste adjustments. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
 

@@ -13,7 +13,7 @@ import webbrowser
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from odm import coletar, comum, cotacao, demo, exportar, painel, tema  # noqa: E402
+from odm import coletar, comum, cotacao, demo, esquecer, exportar, painel, tema  # noqa: E402
 
 
 def atualizar(espera=180):
@@ -136,6 +136,53 @@ def ajustar_retencao(dias):
     print(f"Retenção: de {atual} para {dias} dias em {caminho.as_posix()}.")
 
 
+def rodar_esquecer(a):
+    """Sem --confirmar, só mostra. Apagar é a única ação da linha de comando que perde histórico."""
+    dados = comum.pasta_dados()
+    ocupada = "Há uma coleta em andamento. Nada mudou; tente de novo em alguns minutos."
+    if a.voltar:
+        if a.projeto is not None:
+            sys.exit("Para voltar a registrar, use --pasta, --sessao (id inteiro) ou --tudo.")
+        try:
+            saiu = esquecer.voltar(dados, a.pasta, a.sessao, a.tudo)
+        except esquecer.Recusa as e:
+            sys.exit(str(e))
+        if saiu is None:
+            sys.exit(ocupada)
+        if not saiu:
+            sys.exit("Não há bloqueio igual a esse.")
+        atualizar()
+        print("Voltou a registrar. O que foi apagado só volta se a transcrição ainda existir.")
+        return 0
+    if a.tudo:
+        sys.exit("--tudo só vale junto com --voltar.")
+    if not (dados / "consumo.db").exists():
+        sys.exit("Ainda não há base: rode atualizar antes.")
+    try:
+        plano = esquecer.planejar(dados, a.pasta, a.sessao, a.projeto)
+    except esquecer.Recusa as e:
+        sys.exit(str(e))
+    print(f"Chamadas a apagar: {plano['chamadas']}, de {plano['sessoes']} sessão(ões).")
+    for nome, n in plano["projetos"]:
+        print(f"  {nome}: {n}")
+    print("Passam a não ser registradas:")
+    rotulos = {"arvore": "pasta e subpastas", "exata": "só a pasta", "sessao": "sessão"}
+    for tipo, valor in plano["blocos"]:
+        print(f"  {rotulos[tipo]}: {valor}")
+    antigos = esquecer.exportacoes(dados)
+    if antigos:
+        print(f"Arquivos já exportados não mudam ({dados.as_posix()}): {', '.join(antigos)}")
+    if not a.confirmar:
+        print("Nada foi apagado. Para apagar, repita o comando com --confirmar.")
+        return 0
+    print("Apagando e relendo as transcrições; pode levar um minuto ou mais.", flush=True)
+    if not esquecer.apagar(dados, plano["blocos"]):
+        sys.exit(ocupada)
+    atualizar()
+    print("Apagado. As transcrições do Claude Code continuam no disco, onde o plugin não mexe.")
+    return 0
+
+
 def conferir_tema(caminho):
     caminho = Path(caminho or comum.pasta_dados() / "tema.css")
     if not caminho.exists():
@@ -191,6 +238,14 @@ def main():
     ex.add_argument("--ocultar", action="store_true", help="troca nomes por códigos e tira títulos e caminhos")
     ex.add_argument("--saida")
     ex.add_argument("--planilha", action="store_true", help='CSV para Excel em português (";" e vírgula decimal)')
+    es = sub.add_parser("esquecer", help="apaga uma pasta, sessão ou projeto da base e não registra mais")
+    alvo = es.add_mutually_exclusive_group(required=True)
+    alvo.add_argument("--pasta", help="a pasta e as subpastas")
+    alvo.add_argument("--sessao", help="id, começo do id (8 ou mais) ou título exato")
+    alvo.add_argument("--projeto", help="nome como aparece no painel (projeto, área ou área/subprojeto)")
+    alvo.add_argument("--tudo", action="store_true", help="com --voltar: tira todos os bloqueios")
+    es.add_argument("--confirmar", action="store_true", help="apaga; sem isto, só mostra o que seria apagado")
+    es.add_argument("--voltar", action="store_true", help="volta a registrar o que foi esquecido")
     rt = sub.add_parser("retencao", help="sobe o prazo de retenção das transcrições (só depois do sim da pessoa)")
     rt.add_argument("--dias", type=int, required=True)
     tm = sub.add_parser("tema", help="confere o tema.css; com uma ação, guarda ou desfaz a troca de tema")
@@ -222,6 +277,8 @@ def main():
             webbrowser.open(saida.as_uri())
     elif a.comando == "config":
         configurar(a)
+    elif a.comando == "esquecer":
+        return rodar_esquecer(a)
     elif a.comando == "retencao":
         ajustar_retencao(a.dias)
     elif a.comando == "estado":

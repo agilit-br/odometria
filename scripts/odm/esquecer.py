@@ -204,16 +204,13 @@ def voltar(dados, pasta=None, sessao=None, tudo=False):
             antes = db.total_changes
             db.executemany("DELETE FROM bloqueios WHERE tipo=? AND marca=?", alvos)
             saiu = db.total_changes - antes
-            if tudo:
-                db.execute("DELETE FROM bloqueios")
-            elif saiu:  # só sai o que veio dos pedidos retirados; o "tocada" se refaz na releitura
+            if saiu:  # só sai o que veio dos pedidos retirados; o "tocada" se refaz na releitura
                 deps = {f"temp-dep:{m}" for _, m in alvos}
                 temps = {m for t, m in bloqueio.marcas if t in deps}
                 motivos = [m for _, m in alvos] + list(temps)
                 db.executemany("DELETE FROM bloqueios WHERE tipo=?", [(f"chamada:{m}",) for m in motivos])
                 db.executemany("DELETE FROM bloqueios WHERE marca=?", [(m,) for m in temps])
                 db.execute("DELETE FROM bloqueios WHERE tipo='tocada'")
-            if saiu:
                 db.execute("DELETE FROM arquivos")
             db.commit()
         finally:

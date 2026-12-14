@@ -1487,6 +1487,23 @@ class Esquecer(Base):
         self.coletar()
         self.assertEqual(self.cwds(), ["/w/livre", "/w/nova", "/w/segredo", temp])
 
+    def test_voltar_a_pasta_traz_o_temporario_dela_sem_o_principal(self):
+        temp, _ = self.duas_pastas_esquecidas()
+        self.alvo.unlink()
+        esquecer.voltar(self.dados, pasta="/w/segredo")
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+
+    def test_linha_de_comando_anuncia_o_cliente(self):
+        cliente, ler = self.cliente_inferido()
+        self.escrever("s/ffffffff-6666.jsonl",
+                      [resposta(40, uso(), sessao="ffffffff-6666", cwd="/w/suporte", content=ler)])
+        self.coletar()
+        import subprocess
+        r = subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "esquecer", "--pasta",
+                            cliente.as_posix()], capture_output=True, text=True, encoding="utf-8", env=dict(os.environ))
+        self.assertIn("perdem o nome do cliente segredo", r.stdout)
+
     def test_voltar_tudo_nao_deixa_marca(self):
         temp, s = self.duas_pastas_esquecidas()
         self.escrever(f"w-segredo/{s}/subagents/agent-2.jsonl", [resposta(72, uso(), sessao=s, cwd="/w/nova")])

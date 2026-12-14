@@ -262,7 +262,8 @@ def aprender(db, bloqueio, lidas):
     novas_marcas = set()
     for c in chamadas:
         motivo = bloqueio.motivo(c["sessao"], c["cwd"])
-        if motivo:
+        # a chamada que a base ainda tem é de outra sessão (o fork copia a original): não é o esquecido
+        if motivo and not db.execute("SELECT 1 FROM chamadas WHERE chave=?", (c["chave"],)).fetchone():
             novas_marcas.add(bloqueio.marca(f"chamada:{motivo}", c["chave"]))
     bloqueio.chaves |= {m for _, m in novas_marcas}
     tocadas |= {c["sessao"] for c in chamadas if bloqueio.esquecida(c["chave"])}
@@ -386,6 +387,10 @@ MIGRACOES = [
     lambda db: "alertas" in _colunas(db, "coletas") or db.execute("ALTER TABLE coletas ADD COLUMN alertas TEXT"),
     lambda db: [db.execute(f"CREATE INDEX IF NOT EXISTS chamadas_{c} ON chamadas({c})") for c in ("ts", "sessao")],
     lambda db: db.execute("CREATE TABLE IF NOT EXISTS bloqueios(tipo TEXT, marca TEXT, PRIMARY KEY(tipo, marca))"),
+    # as colunas a mais fazem os INSERTs do coletor 1.2.0 falharem: uma janela ainda nele não traz de volta o que
+    # foi esquecido. Em "arquivos" barra cada transcrição; em "coletas", o que ele grava depois delas (as pastas)
+    lambda db: [db.execute(f"ALTER TABLE {t} ADD COLUMN leitor TEXT") for t in ("arquivos", "coletas")
+                if "leitor" not in _colunas(db, t)],
 ]
 
 
@@ -584,8 +589,8 @@ def _coletar(dados, projetos):
             sessoes_tocadas.update(json.loads(anterior[0]) if anterior and anterior[0] else {})
             if bloqueio:
                 db.execute(f"DELETE FROM arquivos WHERE {onde}", versoes)
-            db.execute("INSERT OR REPLACE INTO arquivos VALUES(?,?,?,?,?,?,?,?)",
-                       (gravado, st.st_size, st.st_mtime_ns, json.dumps(toques), *resumo))
+            db.execute("INSERT OR REPLACE INTO arquivos VALUES(?,?,?,?,?,?,?,?,?)",
+                       (gravado, st.st_size, st.st_mtime_ns, json.dumps(toques), *resumo, VERSAO_LEITOR))
         except (sqlite3.Error, ValueError, TypeError, AttributeError, OverflowError):
             db.execute("ROLLBACK TO arquivo")  # fica de fora e é tentado de novo na próxima coleta
             falhas += 1
@@ -653,9 +658,9 @@ def _coletar(dados, projetos):
             ultima.replace("Z", "+00:00")).timestamp() > 86400):
         alertas.append({"c": "coletor_atrasado"})
     agora = dt.datetime.now().isoformat(timespec="seconds")
-    db.execute("INSERT INTO coletas VALUES(?,?,?,?,?,?,?,?)",
+    db.execute("INSERT INTO coletas VALUES(?,?,?,?,?,?,?,?,?)",
                (agora, arquivos, total, total - antes, ruins, diverg, sem_preco,
-                json.dumps(alertas, ensure_ascii=False)))
+                json.dumps(alertas, ensure_ascii=False), VERSAO_LEITOR))
     db.commit()
     db.close()
     resumo = (f"{agora} arquivos={arquivos} lidos={lidos} chamadas={total} novas={total - antes} "

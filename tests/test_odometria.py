@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import sys
 import tempfile
 import unittest
@@ -1543,6 +1544,24 @@ class Esquecer(Base):
         self.coletar()
         blocos = esquecer.planejar(self.dados, projeto="(pasta pessoal)")["blocos"]
         self.assertEqual([t for t, _ in blocos], ["exata"])
+
+    def test_esquecer_o_fork_nao_tira_o_titulo_da_original(self):
+        self.escrever("w-livre/cccccccc-3333.jsonl", [
+            resposta(1, uso(), sessao="cccccccc-3333", cwd="/w/livre", ts="2026-12-02T10:00:00Z"),
+            resposta(80, uso(), sessao="cccccccc-3333", cwd="/w/livre")])
+        self.coletar()
+        self.esquecer(sessao="cccccccc-3333")
+        self.reler_tudo()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])  # só a chamada própria do fork saiu
+        self.assertEqual(self.consulta("SELECT titulo FROM sessoes WHERE sessao='aaaaaaaa-1111'"),
+                         [("assunto segredo",)])
+
+    def test_coletor_antigo_nao_consegue_gravar(self):
+        """Uma janela aberta antes da atualização segue com o coletor 1.2.0, que não conhece os bloqueios."""
+        for sql in ("INSERT OR REPLACE INTO arquivos VALUES('x',1,1,'{}',0,0,0,0)",  # os dois que ele faz
+                    "INSERT INTO coletas VALUES('x',0,0,0,0,0,0,'[]')"):
+            with self.assertRaises(sqlite3.OperationalError, msg=sql):
+                self.consulta(sql)
 
     def cliente_inferido(self):
         cliente = self.tmp / "clientes" / "segredo"

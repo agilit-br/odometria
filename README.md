@@ -126,13 +126,24 @@ Sem `--confirmar`, o comando só mostra o que seria apagado. Com ele, apaga as c
 registros de arquivo, e gera o painel de novo. A base passa a guardar um resumo criptográfico do que foi
 esquecido, sem o nome nem o caminho, para a coleta não trazer de volta. Uma sessão que passou pela pasta
 esquecida e por outras perde o título e a comparação com o contador nativo; as chamadas das outras pastas ficam.
+A prévia diz quantas sessões perdem o título. Quando todas as pastas de uma sessão saem, o que ela fez na pasta
+temporária sai junto. A cópia de uma chamada esquecida em outra sessão também não entra, e essa sessão perde o
+título.
 
-`--voltar` (com `--pasta`, `--sessao` com o id inteiro, ou `--tudo`) volta a registrar. O apagado só retorna se a
-transcrição ainda existir.
+Se a pasta é de um cliente descoberto só pelos arquivos tocados, `--pasta` com ela tira o nome dele das sessões e
+não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão.
 
-O que o comando não faz: apagar as transcrições do Claude Code, mudar um CSV ou JSON já exportado, ou reconhecer
-sessões novas de um cliente descoberto só pelos arquivos tocados. O `--projeto` usa o agrupamento do momento do
-pedido: uma pasta nova desse projeto, fora das já bloqueadas, volta a ser registrada.
+`--voltar` volta a registrar. O apagado só retorna se a transcrição ainda existir.
+
+- `--voltar --pasta CAMINHO` tira o bloqueio de uma pasta.
+- `--voltar --sessao ID` tira o de uma sessão, inclusive o de "sessão numa pasta". Exige o id inteiro, que a
+  prévia mostra (antes da barra `|`). Anote: depois de apagada, não há onde procurar a sessão.
+- `--voltar --tudo` tira todos.
+
+O que o comando não faz: apagar as transcrições do Claude Code ou mudar um CSV ou JSON já exportado. O `--projeto`
+usa o agrupamento do momento do pedido: uma pasta nova desse projeto, fora das já bloqueadas, volta a ser
+registrada. O mesmo vale para as sessões novas de um cliente descoberto pelos arquivos tocados: para pará-las,
+use `--pasta` com a pasta do cliente.
 
 ## O que o número é
 

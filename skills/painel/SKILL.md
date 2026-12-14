@@ -59,10 +59,13 @@ primeiros caracteres ou o título exato) ou `--projeto nome` (como aparece no pa
 3. **Somente com um sim explícito** depois dessa saída, repita com `--confirmar`.
 
 Para voltar a registrar: `esquecer --voltar` com `--pasta`, `--sessao` (id inteiro) ou `--tudo`. O que saiu só
-volta se a transcrição ainda existir.
+volta se a transcrição ainda existir. Os bloqueios "sessão" e "sessão numa pasta" não saem com `--pasta`: se a
+prévia mostrar algum, entregue à pessoa o id inteiro (antes da barra `|`), porque depois não há onde procurar.
 
-Diga, quando valer: as transcrições do Claude Code não são tocadas; CSV ou JSON já exportado não muda; um cliente
-descoberto pelos arquivos tocados perde as sessões atuais, mas sessões novas dele voltam a entrar.
+Diga, quando valer: as transcrições do Claude Code não são tocadas; CSV ou JSON já exportado não muda; com
+`--projeto`, uma pasta nova do projeto e as sessões novas de um cliente descoberto pelos arquivos tocados voltam a
+entrar. Para parar um cliente desses, use `--pasta` com a pasta dele: o nome sai das sessões, e as chamadas feitas
+a partir de outras pastas ficam, com o título.
 
 ## Moeda
 

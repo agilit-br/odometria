@@ -167,6 +167,10 @@ def rodar_esquecer(a):
         print(f"  {nome}: {n}")
     if plano["sessoes"]:
         print(f"{plano['sessoes']} sessão(ões) perdem o título e a comparação com o contador nativo, inteiras.")
+        print("Uma sessão que tenha cópia dessas chamadas, ou que passou por ali sem gastar, também perde, "
+              "e não entra nessa conta.")
+    for nome, n in plano["clientes"]:
+        print(f"{n} sessão(ões) que ficam na base perdem o nome do cliente {nome}.")
     print("Passam a não ser registradas:")
     rotulos = {"arvore": "pasta e subpastas", "exata": "só a pasta", "sessao": "sessão", "par": "sessão numa pasta"}
     for tipo, valor in plano["blocos"]:

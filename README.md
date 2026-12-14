@@ -47,7 +47,7 @@ transcrição ainda exista. Se passar mais que o prazo de retenção sem nenhuma
 | "mostra o painel de demonstração" | o mesmo painel com dados inventados |
 | `/odometria:tema` | veste o painel com as suas cores e a sua fonte |
 | "agrupa o painel por cliente" | regras próprias de agrupamento |
-| "esquece este projeto na OdometrIA" | apaga da base e não registra mais, depois de mostrar o que sai |
+| "esquece este projeto na OdometrIA" | apaga da base e não registra de novo (veja os limites em *Esquecer*), depois de mostrar o que sai |
 
 O painel tem português e inglês, modo claro e escuro, filtro por mês e três frases no topo dizendo onde foi
 o consumo.
@@ -124,26 +124,29 @@ python scripts/odometria.py esquecer --pasta CAMINHO | --sessao ID_OU_TÍTULO | 
 
 Sem `--confirmar`, o comando só mostra o que seria apagado. Com ele, apaga as chamadas, o título da sessão e os
 registros de arquivo, e gera o painel de novo. A base passa a guardar um resumo criptográfico do que foi
-esquecido, sem o nome nem o caminho, para a coleta não trazer de volta. Uma sessão que passou pela pasta
+esquecido, sem o nome nem o caminho, para a coleta não trazer de volta. Quem tem a base consegue testar se um
+caminho que já conhece está entre os esquecidos. Uma sessão que passou pela pasta
 esquecida e por outras perde o título e a comparação com o contador nativo; as chamadas das outras pastas ficam.
-A prévia diz quantas sessões perdem o título. Quando todas as pastas de uma sessão saem, o que ela fez na pasta
-temporária sai junto. A cópia de uma chamada esquecida em outra sessão também não entra, e essa sessão perde o
-título.
+A prévia conta as sessões com chamadas a apagar. Uma sessão que só tem cópia dessas chamadas, ou que passou
+pela pasta sem gastar nada, também perde o título e não entra nessa conta. Ela diz também quantas das sessões que
+ficam perdem o nome de um cliente. Quando todas as pastas de uma sessão saem, o que ela fez na pasta
+temporária sai junto. A cópia de uma chamada esquecida em outra sessão também não entra.
 
 Se a pasta é de um cliente descoberto só pelos arquivos tocados, `--pasta` com ela tira o nome dele das sessões e
 não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão.
 
 `--voltar` volta a registrar. O apagado só retorna se a transcrição ainda existir.
 
-- `--voltar --pasta CAMINHO` tira o bloqueio de uma pasta.
+- `--voltar --pasta CAMINHO` tira o bloqueio de uma pasta. O que outros bloqueios tiraram continua fora.
 - `--voltar --sessao ID` tira o de uma sessão, inclusive o de "sessão numa pasta". Exige o id inteiro, que a
   prévia mostra (antes da barra `|`). Anote: depois de apagada, não há onde procurar a sessão.
 - `--voltar --tudo` tira todos.
 
 O que o comando não faz: apagar as transcrições do Claude Code ou mudar um CSV ou JSON já exportado. O `--projeto`
 usa o agrupamento do momento do pedido: uma pasta nova desse projeto, fora das já bloqueadas, volta a ser
-registrada. O mesmo vale para as sessões novas de um cliente descoberto pelos arquivos tocados: para pará-las,
-use `--pasta` com a pasta do cliente.
+registrada. Sessões novas de um cliente descoberto pelos arquivos tocados também voltam a levar o nome dele. Com
+`--pasta` na pasta do cliente, o nome deixa de ser atribuído; as sessões continuam registradas, com o título.
+No `--projeto`, um subprojeto se escreve como `área/subprojeto`.
 
 ## O que o número é
 
@@ -175,7 +178,8 @@ Limites que vale saber antes de confiar:
 - A base guarda números, o caminho completo das pastas e dos arquivos de transcrição, título de sessão, nomes
   de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Guarda também um
   identificador sorteado da instalação, que não vem da máquina nem de você e não sai da base. Não guarda o texto
-  de pedidos nem de respostas.
+  de pedidos nem de respostas. Depois de um `esquecer`, os caminhos das transcrições passam a ser guardados só como
+  resumo criptográfico.
 - Por isso o painel pode revelar nome de cliente ou assunto. Confira antes de compartilhar; para mostrar a
   tela, use a demonstração.
 
@@ -261,7 +265,7 @@ OdometrIA (odômetro, "odometer", ending in IA, Portuguese for AI) is a family o
 single-file dashboard: API-equivalent cost by project, model, session, subagent, skill and advisor. It keeps
 the numbers after Claude Code cleans up old transcripts, and it shows how far its total is from the cost
 Claude Code itself recorded. Python 3.9+, standard library only, no telemetry; the only network call is a once-a-day exchange-rate fetch (retried after 6 h on failure) for the
-BRL and peso views, which can be turned off. An `esquecer` (forget) command deletes a folder, session or project from the local database and keeps it from being collected again. The dashboard has
+BRL and peso views, which can be turned off. An `esquecer` (forget) command deletes a folder, session or project from the local database and keeps it from being collected again (with a project, folders created later are collected). The dashboard has
 an English view. An Indicators tab shows the month projection (last 7 full days), net cache savings, a model-switch simulation (same tokens, other price), a day × hour grid and the most expensive sessions. A Diagnostics tab explains why a month may be partial (in progress, before the first collection, or a
 collection gap) and lists ready-to-paste adjustments. Settings live in `~/.odometria/config.json` (see *Configuração*). Commands: `/odometria:painel` and `/odometria:tema`.
 

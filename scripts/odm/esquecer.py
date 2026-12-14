@@ -60,7 +60,7 @@ def _do_projeto(db, cfg, nome, pares):
     alvo = nome.strip().casefold()
     classes = {p: projeto(*p) for p in pares}
     achados = {p for p, (area, sub, _) in classes.items()
-               if alvo in (_nome(area, "").casefold(), sub.casefold(), _nome(area, sub).casefold())}
+               if alvo in (_nome(area, "").casefold(), _nome(area, sub).casefold())}
     if not alvo or not achados:
         nomes = sorted({_nome(a, s) for a, s, _ in classes.values()})
         raise Recusa(f"Não achei o projeto {nome!r}. Na base há:\n" + "\n".join(nomes))
@@ -75,7 +75,8 @@ def _do_projeto(db, cfg, nome, pares):
             continue
         chave = coletar.chave_pasta(cwd)
         abaixo = {p for p in pares if (coletar.chave_pasta(p[1] or "") + "/").startswith(chave + "/")}
-        blocos.add(("arvore" if abaixo <= achados else "exata", chave))
+        casa = classes[(sessao, cwd)][0] == "@casa"  # a árvore da pasta pessoal é quase tudo
+        blocos.add(("arvore" if abaixo <= achados and not casa else "exata", chave))
     return sorted(blocos)
 
 
@@ -99,18 +100,32 @@ def planejar(dados, pasta=None, sessao=None, projeto=None):
         projetos = Counter()
         for p, n in atingidos.items():
             projetos[_nome(*agrupar(*p)[:2])] += n
+        clientes = _clientes_que_saem(db, cfg, novo, pares, atingidos)
     finally:
         db.close()
     return {"blocos": blocos, "chamadas": sum(atingidos.values()), "sessoes": len({s for s, _ in atingidos}),
-            "projetos": projetos.most_common()}
+            "projetos": projetos.most_common(), "clientes": clientes}
 
 
 def _temporarios(bloqueio, pares):
-    """Marca as sessões cujo temporário vai junto. Devolve as marcas novas."""
+    """Marca as sessões cujo temporário vai junto. Devolve as linhas a gravar."""
     cwds = defaultdict(set)
     for sessao, cwd in pares:
         cwds[sessao].add(cwd)
-    return [m for m in (bloqueio.temporario(s, c) for s, c in cwds.items()) if m]
+    return [m for s, c in cwds.items() for m in bloqueio.temporario(s, c)]
+
+
+def _clientes_que_saem(db, cfg, bloqueio, pares, atingidos):
+    """[(cliente, sessões que ficam e perdem o nome dele)]."""
+    raizes = coletar.Inferencia(cfg.get("inferir_cliente")).raizes
+    tocadas = {s for s, _ in atingidos}
+    ficam = {s for s, c in pares if (s, c) not in atingidos}
+    saem = Counter()
+    for sessao, bruto in db.execute("SELECT sessao, clientes FROM sessoes").fetchall():
+        if sessao in ficam:
+            saem.update(n for n in json.loads(bruto or "{}")
+                        if sessao in tocadas or any(bloqueio.pasta(f"{r}/{n}") for r in raizes))
+    return sorted(saem.items())
 
 
 def _sem_clientes(db, cfg, bloqueio):
@@ -189,10 +204,16 @@ def voltar(dados, pasta=None, sessao=None, tudo=False):
             antes = db.total_changes
             db.executemany("DELETE FROM bloqueios WHERE tipo=? AND marca=?", alvos)
             saiu = db.total_changes - antes
-            if saiu:  # o que é derivado se refaz na releitura, a partir do que continua bloqueado
-                motivos = [m for _, m in alvos] + [m for t, m in bloqueio.marcas if t == "temp"]
+            if tudo:
+                db.execute("DELETE FROM bloqueios")
+            elif saiu:  # só sai o que veio dos pedidos retirados; o "tocada" se refaz na releitura
+                deps = {f"temp-dep:{m}" for _, m in alvos}
+                temps = {m for t, m in bloqueio.marcas if t in deps}
+                motivos = [m for _, m in alvos] + list(temps)
                 db.executemany("DELETE FROM bloqueios WHERE tipo=?", [(f"chamada:{m}",) for m in motivos])
-                db.execute("DELETE FROM bloqueios WHERE tipo IN ('tocada','temp')")
+                db.executemany("DELETE FROM bloqueios WHERE marca=?", [(m,) for m in temps])
+                db.execute("DELETE FROM bloqueios WHERE tipo='tocada'")
+            if saiu:
                 db.execute("DELETE FROM arquivos")
             db.commit()
         finally:

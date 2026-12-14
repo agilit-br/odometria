@@ -63,9 +63,9 @@ volta se a transcrição ainda existir. Os bloqueios "sessão" e "sessão numa p
 prévia mostrar algum, entregue à pessoa o id inteiro (antes da barra `|`), porque depois não há onde procurar.
 
 Diga, quando valer: as transcrições do Claude Code não são tocadas; CSV ou JSON já exportado não muda; com
-`--projeto`, uma pasta nova do projeto e as sessões novas de um cliente descoberto pelos arquivos tocados voltam a
-entrar. Para parar um cliente desses, use `--pasta` com a pasta dele: o nome sai das sessões, e as chamadas feitas
-a partir de outras pastas ficam, com o título.
+`--projeto`, uma pasta nova do projeto volta a entrar, e sessões novas de um cliente descoberto pelos arquivos
+tocados voltam a levar o nome dele. Com `--pasta` na pasta do cliente, o nome deixa de ser atribuído, mas as
+sessões continuam registradas, com o título.
 
 ## Moeda
 

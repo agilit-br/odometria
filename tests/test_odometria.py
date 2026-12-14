@@ -1462,6 +1462,71 @@ class Esquecer(Base):
         self.assertIn(temp, self.cwds())
         self.assertIn("/w/p", self.cwds())
 
+    def duas_pastas_esquecidas(self):
+        """A sessão "aaaa" some com o temporário dela; outra pasta é esquecida à parte."""
+        temp, s = "/x/Temp/claude/abc/scratchpad", "aaaaaaaa-1111"
+        self.escrever(f"w-segredo/{s}/subagents/agent-1.jsonl", [resposta(70, uso(), sessao=s, cwd=temp)])
+        self.escrever("o/cccccccc-3333.jsonl", [resposta(71, uso(), sessao="cccccccc-3333", cwd="/w/outra")])
+        self.coletar()
+        self.esquecer(pasta="/w/segredo")
+        self.esquecer(pasta="/w/outra")
+        return temp, s
+
+    def test_voltar_uma_pasta_nao_traz_o_temporario_de_outra(self):
+        temp, _ = self.duas_pastas_esquecidas()
+        self.alvo.unlink()  # sem o principal, a releitura não tem como refazer a marca
+        esquecer.voltar(self.dados, pasta="/w/outra")
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/outra"])
+
+    def test_voltar_a_pasta_traz_o_temporario_mesmo_depois_de_a_sessao_voltar(self):
+        temp, s = self.duas_pastas_esquecidas()
+        self.escrever(f"w-segredo/{s}/subagents/agent-2.jsonl", [resposta(72, uso(), sessao=s, cwd="/w/nova")])
+        self.coletar()
+        esquecer.voltar(self.dados, pasta="/w/segredo")
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/nova", "/w/segredo", temp])
+
+    def test_voltar_tudo_nao_deixa_marca(self):
+        temp, s = self.duas_pastas_esquecidas()
+        self.escrever(f"w-segredo/{s}/subagents/agent-2.jsonl", [resposta(72, uso(), sessao=s, cwd="/w/nova")])
+        self.coletar()
+        esquecer.voltar(self.dados, tudo=True)
+        self.assertEqual(self.consulta("SELECT * FROM bloqueios"), [])
+        self.coletar()
+        self.assertIn(temp, self.cwds())
+
+    def test_previa_anuncia_o_cliente_que_sai(self):
+        cliente, ler = self.cliente_inferido()
+        self.escrever("s/ffffffff-6666.jsonl",
+                      [resposta(40, uso(), sessao="ffffffff-6666", cwd="/w/suporte", content=ler)])
+        self.coletar()
+        self.assertEqual(esquecer.planejar(self.dados, pasta=cliente.as_posix())["clientes"], [("segredo", 1)])
+        self.assertEqual(esquecer.planejar(self.dados, pasta="/w/livre")["clientes"], [])
+
+    def test_previa_anuncia_o_cliente_de_sessao_mista(self):
+        cliente, ler = self.cliente_inferido()
+        s = "ffffffff-6666"
+        self.escrever(f"s/{s}.jsonl", [resposta(40, uso(), sessao=s, cwd="/w/suporte", content=ler),
+                                       resposta(41, uso(), sessao=s, cwd="/w/segredo")])
+        self.coletar()
+        self.assertEqual(esquecer.planejar(self.dados, pasta="/w/segredo")["clientes"], [("segredo", 1)])
+        self.assertEqual(esquecer.planejar(self.dados, sessao=s)["clientes"], [])  # não sobra chamada dela
+
+    def test_projeto_pelo_subprojeto_exige_a_area(self):
+        regra = {"padrao": "/w/(segredo)", "area": "Clientes", "sub": r"\1"}
+        (self.dados / "config.json").write_text(json.dumps({"regras": [regra]}), "utf-8")
+        with self.assertRaises(esquecer.Recusa):
+            esquecer.planejar(self.dados, projeto="segredo")
+        self.assertEqual(esquecer.planejar(self.dados, projeto="Clientes")["chamadas"], 1)
+
+    def test_projeto_pasta_pessoal_nao_leva_a_arvore(self):
+        casa = Path.home().as_posix()
+        self.escrever("c/cccccccc-3333.jsonl", [resposta(73, uso(), sessao="cccccccc-3333", cwd=casa)])
+        self.coletar()
+        blocos = esquecer.planejar(self.dados, projeto="(pasta pessoal)")["blocos"]
+        self.assertEqual([t for t, _ in blocos], ["exata"])
+
     def cliente_inferido(self):
         cliente = self.tmp / "clientes" / "segredo"
         cliente.mkdir(parents=True)
@@ -1538,6 +1603,7 @@ class Esquecer(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Nada foi apagado", r.stdout)
         self.assertIn("perdem o título", r.stdout)
+        self.assertIn("cópia dessas chamadas", r.stdout)
         self.assertEqual(len(self.cwds()), 2)
         r = rodar("--pasta", "/w/segredo", "--confirmar")
         self.assertEqual(r.returncode, 0, r.stderr)

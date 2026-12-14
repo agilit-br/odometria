@@ -177,6 +177,7 @@ class Bloqueios:
     Derivados, refeitos pela coleta:
     - "tocada": sessão que passou pelo esquecido; fica sem título, contador nativo e toques;
     - "temp": sessão cujas pastas reais foram todas esquecidas; o que ela fez na pasta temporária vai junto;
+    - "temp-dep:<pedido>": de qual pedido o "temp" veio;
     - "chamada:<pedido>": a chamada barrada, para a cópia dela em outra sessão não trazê-la de volta.
     """
 
@@ -218,15 +219,19 @@ class Bloqueios:
                 or any(self.motivo(sessao, c) for c in cwds))
 
     def temporario(self, sessao, cwds):
-        """Se todas as pastas reais da sessão foram esquecidas, a temporária dela também é. Devolve a marca."""
+        """Se todas as pastas reais da sessão foram esquecidas, a temporária dela também é.
+
+        Devolve as linhas a gravar: a marca e, para o "voltar", os pedidos de que ela veio ("temp-dep:<pedido>").
+        """
         reais = [c for c in cwds if c and not RE_TEMPORARIO.search(c)]
         marca = self.marca("temp", sessao)
         if reais:
-            if all(self.motivo(sessao, c) for c in reais):
+            motivos = [self.motivo(sessao, c) for c in reais]
+            if all(motivos):
                 self.marcas.add(marca)
-                return marca
+                return [marca] + [(f"temp-dep:{m}", marca[1]) for m in set(motivos)]
             self.marcas.discard(marca)
-        return None
+        return []
 
 
 def bloqueios(db):
@@ -248,8 +253,9 @@ def aprender(db, bloqueio, lidas):
     for sessao in vistas:  # na base só há o que não foi esquecido: uma pasta real ali desfaz o "temp"
         cwds = locais[sessao] | {r[0] for r in db.execute("SELECT DISTINCT cwd FROM chamadas WHERE sessao=?", (sessao,))}
         temp = bloqueio.marca("temp", sessao)
-        if bloqueio.temporario(sessao, cwds):
-            guardar_marcas(db, [temp])
+        linhas = bloqueio.temporario(sessao, cwds)
+        if linhas:
+            guardar_marcas(db, linhas)
         elif temp not in bloqueio.marcas:
             db.execute("DELETE FROM bloqueios WHERE tipo=? AND marca=?", temp)
     tocadas = {s for s in vistas if bloqueio.tocou(s, locais.get(s, ()))}

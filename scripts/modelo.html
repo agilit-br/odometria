@@ -14,7 +14,7 @@ header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .logo .d{animation:rolar .7s cubic-bezier(.2,.9,.3,1.3) both}.logo .d2{animation-delay:.12s}.logo .d3{animation-delay:.24s}
 @keyframes rolar{from{transform:translateY(-7px);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.logo .d{animation:none}}
-h1{font-size:22px;margin:0} h2{font-size:16px;margin:0 0 10px}
+h1{font-size:22px;margin:0;letter-spacing:-.01em} h2{font-size:16px;margin:0 0 10px;letter-spacing:-.005em}
 .fraco{color:var(--fraco);font-size:13px}
 .selo{border:1px solid var(--aviso);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
 .filtro{margin:16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -30,7 +30,7 @@ button.ligacao[hidden]{display:none}
 .marca{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
 .marca input{width:18px;height:18px;margin:0}
 .aviso{border:1px solid var(--aviso);border-left-width:5px;border-radius:6px;padding:8px 12px;margin:8px 0}
-.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:10px;padding:16px;min-width:0}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:18px;min-width:0;box-shadow:0 1px 2px color-mix(in srgb,var(--texto) 6%,transparent)}
 .marcador{display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .rolos{display:flex;gap:3px;align-items:flex-end;font-variant-numeric:tabular-nums;font-weight:700;font-size:40px;line-height:1;flex-wrap:wrap}
 .rolos span{padding:8px 2px}
@@ -39,17 +39,26 @@ button.ligacao[hidden]{display:none}
 .frases{flex:1 1 380px;margin:0;padding-left:18px}
 .frases li{margin:3px 0}
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
-.numero b{display:block;font-size:28px;font-weight:650}
+.numero b{display:block;font-size:30px;font-weight:680;letter-spacing:-.015em;font-variant-numeric:tabular-nums;margin:2px 0}
+/* miniatura no cartão: a linha dos dias (média por dia) e a régua contra a mensalidade */
+.mini{display:block;width:100%;height:30px;margin-top:8px;overflow:visible}
+.regua{position:relative;height:8px;margin-top:10px;border-radius:999px;background:color-mix(in srgb,var(--linha) 70%,transparent)}
+.regua span{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--barra)}
+.regua span.passou{background:var(--aviso)}
+.regua i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--texto);border-radius:1px}
 .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:16px;margin-top:16px}
 .rolagem{overflow-x:auto}
 .legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-bottom:6px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.legenda i.traco{width:16px;height:0;border-radius:0;border-top:2px solid var(--texto);vertical-align:middle}
+.legenda i.traco.tracejado{border-top-style:dashed;border-top-color:var(--aviso)}
 svg{display:block} svg text{fill:var(--fraco);font-size:12px}
 .alvo{fill:transparent;outline:none} .alvo:hover,.alvo:focus{fill:var(--texto);fill-opacity:.07}
 .item{display:grid;grid-template-columns:minmax(90px,220px) 1fr 150px;gap:10px;align-items:center;min-height:28px;border-radius:4px;padding:0 4px}
 .item:hover,.item:focus{background:color-mix(in srgb,var(--texto) 7%,transparent)}
 .item .nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item .trilho span{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--barra);min-width:2px}
+.item .trilho{background:color-mix(in srgb,var(--linha) 55%,transparent);border-radius:999px}
+.item .trilho span{display:block;height:10px;border-radius:999px;background:var(--barra);min-width:4px}
 .item .val{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
 .item.filho{padding-left:22px;font-size:13px;color:var(--fraco)}
 button.item{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -72,10 +81,10 @@ h3{font-size:14px;margin:16px 0 4px}
 /* aba Indicadores: grade dia × hora com um tom só (a --barra do tema) em cinco degraus sobre o cartão */
 .calor{display:grid;grid-template-columns:3.4em repeat(24,minmax(24px,1fr));gap:2px;min-width:660px;font-size:12px}
 .calor .rot{color:var(--fraco);align-self:center;white-space:nowrap}
-.cel{height:26px;border-radius:3px;background:var(--cartao);box-shadow:inset 0 0 0 1px var(--linha)}
-.cel.n1,.escala .n1{background:color-mix(in oklab,var(--barra) 30%,var(--cartao))}
-.cel.n2,.escala .n2{background:color-mix(in oklab,var(--barra) 48%,var(--cartao))}
-.cel.n3,.escala .n3{background:color-mix(in oklab,var(--barra) 65%,var(--cartao))}
+.cel{height:26px;border-radius:4px;background:var(--fundo);box-shadow:inset 0 0 0 1px var(--linha)}
+.cel.n1,.escala .n1{background:color-mix(in oklab,var(--barra) 22%,var(--cartao))}
+.cel.n2,.escala .n2{background:color-mix(in oklab,var(--barra) 42%,var(--cartao))}
+.cel.n3,.escala .n3{background:color-mix(in oklab,var(--barra) 62%,var(--cartao))}
 .cel.n4,.escala .n4{background:color-mix(in oklab,var(--barra) 82%,var(--cartao))}
 .cel.n5,.escala .n5{background:var(--barra)}
 .cel[class*=" n"]{box-shadow:none}
@@ -187,7 +196,7 @@ const NOMES = {opus:"Opus",sonnet:"Sonnet",fable:"Fable",haiku:"Haiku"};
 const T = {
 pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",periodo:"Período",idioma:"Idioma",tudo:"Tudo",exportar:"Exportar CSV",ocultar:"ocultar nomes no CSV",
   rotuloMes:{em_curso:" (em curso)",pode_faltar:" (pode faltar)",lacuna:" (lacuna)"},total:"Equivalente em API no período",faixa:(a,b)=>`de ${a} a ${b}`,onde:"Onde foi o consumo",
-  porDia:"Equivalente em API por dia",verTabela:"Ver em tabela",porProjeto:"Por projeto",
+  porDia:"Equivalente em API por dia",acumulado:"Acumulado no mês (eixo da direita)",linhaPlano:"Mensalidade",dicaAcum:v=>`acumulado: ${v}`,verTabela:"Ver em tabela",porProjeto:"Por projeto",
   abrirArea:"Clique num projeto para abrir as pastas. * = parte ou todo o valor foi inferido pelos arquivos que a sessão tocou.",
   porModelo:"Por modelo",porOrigem:"Por origem",porSkill:"Por skill",notaSkill:"Só chamadas que o Claude Code atribuiu a uma skill.",
   porAgente:"Por subagente",sessoes:"Sessões mais pesadas",conferencia:"Conferência com o contador do Claude Code",
@@ -265,7 +274,7 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   opTema:"Usar as suas cores",opPadrao:"Voltar ao tema padrão",frPadrao:"/odometria:tema volte ao tema padrão",opGrupo:"Agrupar o painel por cliente",frGrupo:"Agrupe o painel da OdometrIA por cliente."},
 en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",periodo:"Period",idioma:"Language",tudo:"All time",exportar:"Export CSV",ocultar:"hide names in the CSV",
   rotuloMes:{em_curso:" (in progress)",pode_faltar:" (may miss data)",lacuna:" (gap)"},total:"API-equivalent cost in the period",faixa:(a,b)=>`from ${a} to ${b}`,onde:"Where the usage went",
-  porDia:"API-equivalent cost per day",verTabela:"View as table",porProjeto:"By project",
+  porDia:"API-equivalent cost per day",acumulado:"Month to date (right axis)",linhaPlano:"Subscription",dicaAcum:v=>`month to date: ${v}`,verTabela:"View as table",porProjeto:"By project",
   abrirArea:"Click a project to see its folders. * = part or all of the value was inferred from the files the session touched.",
   porModelo:"By model",porOrigem:"By source",porSkill:"By skill",notaSkill:"Only calls Claude Code attributed to a skill.",
   porAgente:"By subagent",sessoes:"Heaviest sessions",conferencia:"Cross-check against the Claude Code counter",
@@ -437,22 +446,49 @@ function dias(rows){
 }
 function porDia(rows){const m={};for(const r of rows){const d=m[r.dia]||(m[r.dia]={});d[r.fam]=(d[r.fam]||0)+r.usd}return m}
 
-function grafico(rows){
+function degraus(bruto){const base=Math.pow(10,Math.floor(Math.log10(bruto/4))), tick=[1,2,2.5,5,10].map(x=>x*base).find(x=>x*4>=bruto);return tick}
+// mês escolhido: a linha do acumulado (eixo da direita) mostra o dia em que o uso passa da mensalidade, se houver plano
+function grafico(rows, mes){
   const caixa=$("grafico"), ds=dias(rows), m=porDia(rows);caixa.replaceChildren();
   if(!ds.length)return;
   const total=d=>Object.values(m[d]||{}).reduce((a,b)=>a+b,0), k=fator();
-  const bruto=Math.max(...ds.map(total))*k||1, base=Math.pow(10,Math.floor(Math.log10(bruto/4))), tick=[1,2,2.5,5,10].map(x=>x*base).find(x=>x*4>=bruto), max=tick*4;
+  const tick=degraus(Math.max(...ds.map(total))*k||1), max=tick*4;
   const rotulos=[0,1,2,3,4].map(i=>simbolo()+" "+num(+(tick*i).toPrecision(12)));
-  const E=Math.max(76,14+7.5*Math.max(...rotulos.map(r=>r.length))), B=26, TOPO=8, H=300, W=Math.max(caixa.clientWidth, E+ds.length*26), passo=(W-E-8)/ds.length, larg=Math.min(passo*0.7,44);
-  const yT=v=>TOPO+(H-TOPO-B)*(1-v/max), y=v=>yT(v*k);
+  const pl=D.plano, mensal=mes&&pl&&pl.mensalidade_usd?pl.mensalidade_usd:0, comAcum=!!mes&&ds.length>1;
+  const acum=[];ds.reduce((a,d)=>{const v=a+total(d);acum.push(v);return v},0);
+  const tickD=comAcum?degraus(Math.max(acum[acum.length-1],mensal*1.08)*k||1):0, maxD=tickD*4;
+  const rotD=comAcum?[0,1,2,3,4].map(i=>simbolo()+" "+num(+(tickD*i).toPrecision(12))):[];
+  const E=Math.max(76,14+7.5*Math.max(...rotulos.map(r=>r.length))), Dir=comAcum?Math.max(70,14+7.5*Math.max(...rotD.map(r=>r.length))):8;
+  const B=26, TOPO=10, H=300, W=Math.max(caixa.clientWidth, E+Dir+ds.length*26), passo=(W-E-Dir)/ds.length, larg=Math.min(passo*0.68,42);
+  const yT=v=>TOPO+(H-TOPO-B)*(1-v/max), y=v=>yT(v*k), yD=v=>TOPO+(H-TOPO-B)*(1-v*k/maxD);
   const s=svg("svg",{width:W,height:H,role:"img","aria-labelledby":"t-dia"});
-  for(let i=0;i<=4;i++){s.append(svg("line",{x1:E,x2:W-4,y1:yT(tick*i),y2:yT(tick*i),stroke:"var(--linha)"}));const tx=svg("text",{x:E-8,y:yT(tick*i)+4,"text-anchor":"end"});tx.textContent=rotulos[i];s.append(tx)}
-  const cada=Math.ceil(46/passo);
+  for(let i=0;i<=4;i++){
+    s.append(svg("line",{x1:E,x2:W-Dir,y1:yT(tick*i),y2:yT(tick*i),stroke:"var(--linha)","stroke-dasharray":i?"2 4":""}));
+    const tx=svg("text",{x:E-8,y:yT(tick*i)+4,"text-anchor":"end"});tx.textContent=rotulos[i];s.append(tx);
+    if(comAcum){const td=svg("text",{x:W-Dir+8,y:yT(tick*i)+4,"text-anchor":"start"});td.textContent=rotD[i];s.append(td)}
+  }
+  const cada=Math.ceil(46/passo), cx=i=>E+i*passo+passo/2;
   ds.forEach((d,i)=>{
-    const x=E+i*passo+(passo-larg)/2;let acum=0;
-    for(const f of FAMS){const v=(m[d]||{})[f]||0;if(!v)continue;const h=y(acum)-y(acum+v);s.append(svg("rect",{x,y:y(acum+v),width:larg,height:Math.max(h-(h>3?2:0),0.5),fill:`var(--${f})`}));acum+=v}
+    const x=E+i*passo+(passo-larg)/2;let acumD=0;
+    const fams=FAMS.filter(f=>(m[d]||{})[f]), topo=fams[fams.length-1];
+    for(const f of fams){const v=m[d][f];const h=y(acumD)-y(acumD+v), alto=Math.max(h-(h>3?2:0),0.5);
+      // só o segmento de cima ganha cantos arredondados
+      if(f===topo&&alto>4){const r=Math.min(4,larg/2,alto),y0=y(acumD+v);s.append(svg("path",{d:`M${x},${y0+alto}V${y0+r}Q${x},${y0} ${x+r},${y0}H${x+larg-r}Q${x+larg},${y0} ${x+larg},${y0+r}V${y0+alto}Z`,fill:`var(--${f})`}))}
+      else s.append(svg("rect",{x,y:y(acumD+v),width:larg,height:alto,fill:`var(--${f})`}));
+      acumD+=v}
     if(i%cada===0){const tx=svg("text",{x:x+larg/2,y:H-8,"text-anchor":"middle"});tx.textContent=diaMes(d);s.append(tx)}
+  });
+  if(comAcum){
+    if(mensal){const ym=yD(mensal);s.append(svg("line",{x1:E,x2:W-Dir,y1:ym,y2:ym,stroke:"var(--aviso)","stroke-width":1.5,"stroke-dasharray":"6 4"}));
+      const tm=svg("text",{x:W-Dir-6,y:ym-6,"text-anchor":"end",style:"fill:var(--aviso);font-weight:600"});tm.textContent=t.linhaPlano+" "+dinheiro(mensal);s.append(tm)}
+    const pts=acum.map((v,i)=>`${cx(i).toFixed(1)},${yD(v).toFixed(1)}`).join(" ");
+    s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--cartao)","stroke-width":5,"stroke-linejoin":"round","stroke-linecap":"round"}));
+    s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--texto)","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+    const u=acum.length-1;s.append(svg("circle",{cx:cx(u),cy:yD(acum[u]),r:4,fill:"var(--texto)",stroke:"var(--cartao)","stroke-width":2}));
+  }
+  ds.forEach((d,i)=>{
     const linhas=FAMS.filter(f=>(m[d]||{})[f]).map(f=>`${dinheiro(m[d][f])}  ${nomeFam(f)}`);
+    if(comAcum)linhas.push(t.dicaAcum(dinheiro(acum[i])));
     s.append(svg("rect",{class:"alvo",x:E+i*passo,y:TOPO,width:passo,height:H-TOPO-B,tabindex:"0","data-tip":[diaMes(d)+" · "+dinheiro(total(d)),...linhas].join("\n")}));
   });
   caixa.append(s);
@@ -464,6 +500,22 @@ function rolos(total){
   caixa.replaceChildren(el("span",{class:"moeda"},simbolo()),...[...texto].map(c=>el("span",/\d/.test(c)?{class:"d"}:{},c)));
 }
 
+// régua: quanto do mês a mensalidade cobre; o traço marca 1× e o que passa dele vai na cor de aviso
+function regua(vezes){
+  const r=el("div",{class:"regua","aria-hidden":"true"}), escala=Math.max(1.25,vezes*1.1), b=el("span");
+  b.style.width=(100*Math.min(vezes,escala)/escala)+"%";if(vezes>1)b.className="passou";
+  const marca=el("i");marca.style.left=`calc(${100/escala}% - 1px)`;r.append(b,marca);return r;
+}
+// linha dos dias do período, sem eixo: só a forma
+function faisca(v){
+  if(v.length<2)return null;
+  const W=200,H=30,mx=Math.max(...v)||1, x=i=>i*W/(v.length-1), y=a=>H-2-(H-4)*a/mx;
+  const s=svg("svg",{class:"mini",viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:"none","aria-hidden":"true"});
+  const pts=v.map((a,i)=>`${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ");
+  s.append(svg("polygon",{points:`0,${H} ${pts} ${W},${H}`,fill:"var(--barra)","fill-opacity":".16"}));
+  s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--barra)","stroke-width":1.5,"vector-effect":"non-scaling-stroke","stroke-linejoin":"round"}));
+  return s;
+}
 function sessoesDe(mes){
   const ss=new Map();
   for(const r of SS){
@@ -539,9 +591,14 @@ function render(){
     [t.porChamada,dinheiro(total/(usados||1)),t.diasUso(usados)],
     [t.cache,dec(100*lido/(ent||1))+"%",t.dosTokens],
     [t.nChamadas,num(n),t.inclui]];
-  $("numeros").replaceChildren(...cartoes.map(([r,v,s])=>{const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));return c}));
-  $("legenda").replaceChildren(...FAMS.filter(f=>rows.some(r=>r.fam===f)).map(f=>{const s=el("span"),i=el("i");i.style.background=`var(--${f})`;s.append(i,document.createTextNode(nomeFam(f)));return s}));
-  grafico(rows);
+  const mp=porDia(rows), serie=ds.map(d=>Object.values(mp[d]||{}).reduce((a,b)=>a+b,0));
+  const extras=[mes&&pl&&pl.mensalidade_usd?regua(total/pl.mensalidade_usd):null, faisca(serie), null, null];
+  $("numeros").replaceChildren(...cartoes.map(([r,v,s],i)=>{const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));if(extras[i])c.append(extras[i]);return c}));
+  const leg=FAMS.filter(f=>rows.some(r=>r.fam===f)).map(f=>{const s=el("span"),i=el("i");i.style.background=`var(--${f})`;s.append(i,document.createTextNode(nomeFam(f)));return s});
+  if(mes&&ds.length>1){const s=el("span");s.append(el("i",{class:"traco"}),document.createTextNode(t.acumulado));leg.push(s);
+    if(pl&&pl.mensalidade_usd){const s2=el("span");s2.append(el("i",{class:"traco tracejado"}),document.createTextNode(t.linhaPlano));leg.push(s2)}}
+  $("legenda").replaceChildren(...leg);
+  grafico(rows,mes);
   const m=porDia(rows);
   tabela("tab-dia",[t.dia,...FAMS.map(nomeFam),t.tot],ds.map(d=>[diaMes(d),...FAMS.map(f=>dinheiro((m[d]||{})[f]||0)),dinheiro(Object.values(m[d]||{}).reduce((a,b)=>a+b,0))]));
   areas(rows,total);

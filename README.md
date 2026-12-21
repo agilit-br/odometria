@@ -10,6 +10,42 @@ entre a soma dele e o custo que o próprio Claude Code gravou.
 
 ![Painel com dados simulados](docs/painel-claro.png)
 
+## Comece em 2 minutos
+
+Antes de instalar, confira o Python 3.9 ou mais novo (só a biblioteca padrão) e, no Windows, o Git Bash. Sem
+Python, a coleta não acontece, e esta versão não avisa.
+
+Funciona onde o Claude Code roda na sua máquina: terminal, extensão do VS Code, JetBrains e aba Code do app
+Claude Desktop. Não lê o chat do claude.ai, o Claude Code na nuvem nem chamadas de API feitas por outros
+programas. Vale para qualquer plano: Pro, Max ou API.
+
+1. Instale, dentro de uma sessão do Claude Code:
+
+   ```
+   /plugin marketplace add agilit-br/odometria
+   /plugin install odometria@odometria
+   ```
+
+   Ou no terminal, num comando só (Claude Code 2.1.292 ou mais novo):
+
+   ```
+   claude plugin install odometria --marketplace agilit-br/odometria
+   ```
+
+2. Abra uma sessão nova. A coleta começa sozinha, ao abrir e ao fechar cada sessão.
+3. Peça `/odometria:painel`. Na primeira vez, ele pergunta o seu plano e se pode buscar a cotação do dólar.
+
+Depois, peça em português mesmo:
+
+- "agrupa o painel por cliente"
+- "exporta os dados da OdometrIA"
+- "mostra o painel de demonstração" (dados inventados, para mostrar a tela a alguém)
+
+O `/usage` do Claude Code mostra 24 horas ou 7 dias, sem separar por projeto. O painel mostra o mês inteiro por
+projeto, guarda o histórico depois que o Claude Code apaga as transcrições (30 dias, por padrão), soma o
+advisor, compara a própria soma com o custo que o Claude Code gravou e converte para real ou pesos. A aba
+Indicadores traz a projeção do mês, a economia do cache e a troca de modelo.
+
 ## Por que existe
 
 - O Claude Code apaga as transcrições depois de um prazo (`cleanupPeriodDays`, 30 dias por padrão). O
@@ -223,6 +259,36 @@ python scripts/odometria.py demo
 ```
 
 ## English
+
+### Get started in 2 minutes
+
+You need Python 3.9 or newer (standard library only) and, on Windows, Git Bash. Without Python nothing is
+collected, and this version does not warn you.
+
+It works wherever Claude Code runs on your machine: terminal, the VS Code extension, JetBrains and the Code tab
+of the Claude Desktop app. It does not read claude.ai chat, Claude Code on the web, or API calls made by other
+programs. Any plan works: Pro, Max or API.
+
+1. Install, inside a Claude Code session:
+
+   ```
+   /plugin marketplace add agilit-br/odometria
+   /plugin install odometria@odometria
+   ```
+
+   Or from your shell, in one command (Claude Code 2.1.292 or newer):
+
+   ```
+   claude plugin install odometria --marketplace agilit-br/odometria
+   ```
+
+2. Start a new session. Collection runs by itself when each session starts and ends.
+3. Ask for `/odometria:painel`. The first time, it asks for your plan and whether it may fetch the exchange rate.
+
+Then ask in plain words: "group the dashboard by client", "export the OdometrIA data", "show the demo
+dashboard" (made-up data, safe to share on screen). Switch the dashboard to English with its Language selector.
+
+### About
 
 OdometrIA (odômetro, "odometer", ending in IA, Portuguese for AI) is a family of AI usage tools; this Claude Code plugin is the first one. It keeps a durable, local history of your usage and renders a
 single-file dashboard: API-equivalent cost by project, model, session, subagent, skill and advisor. It keeps

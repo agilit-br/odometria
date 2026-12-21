@@ -11,10 +11,14 @@ body{margin:0;background:var(--fundo);color:var(--texto);font-family:var(--fonte
 main{max-width:1600px;margin:0 auto;padding:24px}
 header{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 /* o odômetro gira uma vez ao abrir; parado para quem pede menos movimento */
-.logo .d{animation:rolar .7s cubic-bezier(.2,.9,.3,1.3) both}.logo .d2{animation-delay:.12s}.logo .d3{animation-delay:.24s}
+.logo text{font:700 14px/1 ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.logo .d{animation:rolar .7s cubic-bezier(.2,.9,.3,1.3) both}.logo .d2{animation-delay:.12s}
+/* o último rolo vira de 0 para 1: rodou, ficou registrado */
+.logo .roda{animation:girar .8s .35s cubic-bezier(.2,.9,.3,1.15) both}
+@keyframes girar{from{transform:none}to{transform:translateY(-22px)}}
 @keyframes rolar{from{transform:translateY(-7px);opacity:0}to{transform:none;opacity:1}}
-@media (prefers-reduced-motion:reduce){.logo .d{animation:none}}
-h1{font-size:22px;margin:0} h2{font-size:16px;margin:0 0 10px}
+@media (prefers-reduced-motion:reduce){.logo .d{animation:none}.logo .roda{animation:none;transform:translateY(-22px)}}
+h1{font-size:22px;margin:0;letter-spacing:-.01em} h2{font-size:16px;margin:0 0 10px;letter-spacing:-.005em}
 .fraco{color:var(--fraco);font-size:13px}
 .selo{border:1px solid var(--aviso);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:600}
 .filtro{margin:16px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -30,7 +34,7 @@ button.ligacao[hidden]{display:none}
 .marca{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer}
 .marca input{width:18px;height:18px;margin:0}
 .aviso{border:1px solid var(--aviso);border-left-width:5px;border-radius:6px;padding:8px 12px;margin:8px 0}
-.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:10px;padding:16px;min-width:0}
+.cartao{background:var(--cartao);border:1px solid var(--linha);border-radius:12px;padding:18px;min-width:0;box-shadow:0 1px 2px color-mix(in srgb,var(--texto) 6%,transparent)}
 .marcador{display:flex;gap:24px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
 .rolos{display:flex;gap:3px;align-items:flex-end;font-variant-numeric:tabular-nums;font-weight:700;font-size:40px;line-height:1;flex-wrap:wrap}
 .rolos span{padding:8px 2px}
@@ -39,17 +43,29 @@ button.ligacao[hidden]{display:none}
 .frases{flex:1 1 380px;margin:0;padding-left:18px}
 .frases li{margin:3px 0}
 .numeros{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
-.numero b{display:block;font-size:28px;font-weight:650}
+.numero b{display:block;font-size:30px;font-weight:680;letter-spacing:-.015em;font-variant-numeric:tabular-nums;margin:2px 0}
+/* miniatura no cartão: a linha dos dias (média por dia) e a régua contra a mensalidade */
+.mini{display:block;width:100%;height:30px;margin-top:8px;overflow:visible}
+.regua{position:relative;height:8px;margin-top:10px;border-radius:999px;background:color-mix(in srgb,var(--linha) 70%,transparent)}
+.regua span{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--barra)}
+.regua span.passou{background:var(--aviso)}
+.regua i{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--texto);border-radius:1px}
 .grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(460px,100%),1fr));gap:16px;margin-top:16px}
 .rolagem{overflow-x:auto}
 .legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;margin-bottom:6px}
 .legenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.legenda button{font:inherit;font-size:13px;background:none;border:0;color:var(--texto);padding:2px 4px;border-radius:4px;cursor:pointer;min-height:28px}
+.legenda button:hover,.legenda button:focus{background:color-mix(in srgb,var(--texto) 7%,transparent)}
+.legenda button.apagado{opacity:.4}
+.legenda i.traco{width:16px;height:0;border-radius:0;border-top:2px solid var(--texto);vertical-align:middle}
+.legenda i.traco.tracejado{border-top-style:dashed;border-top-color:var(--aviso)}
 svg{display:block} svg text{fill:var(--fraco);font-size:12px}
 .alvo{fill:transparent;outline:none} .alvo:hover,.alvo:focus{fill:var(--texto);fill-opacity:.07}
 .item{display:grid;grid-template-columns:minmax(90px,220px) 1fr 150px;gap:10px;align-items:center;min-height:28px;border-radius:4px;padding:0 4px}
 .item:hover,.item:focus{background:color-mix(in srgb,var(--texto) 7%,transparent)}
 .item .nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.item .trilho span{display:block;height:10px;border-radius:0 4px 4px 0;background:var(--barra);min-width:2px}
+.item .trilho{background:color-mix(in srgb,var(--linha) 55%,transparent);border-radius:999px}
+.item .trilho span{display:block;height:10px;border-radius:999px;background:var(--barra);min-width:4px}
 .item .val{text-align:right;font-variant-numeric:tabular-nums;font-size:13px}
 .item.filho{padding-left:22px;font-size:13px;color:var(--fraco)}
 button.item{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -72,10 +88,10 @@ h3{font-size:14px;margin:16px 0 4px}
 /* aba Indicadores: grade dia × hora com um tom só (a --barra do tema) em cinco degraus sobre o cartão */
 .calor{display:grid;grid-template-columns:3.4em repeat(24,minmax(24px,1fr));gap:2px;min-width:660px;font-size:12px}
 .calor .rot{color:var(--fraco);align-self:center;white-space:nowrap}
-.cel{height:26px;border-radius:3px;background:var(--cartao);box-shadow:inset 0 0 0 1px var(--linha)}
-.cel.n1,.escala .n1{background:color-mix(in oklab,var(--barra) 30%,var(--cartao))}
-.cel.n2,.escala .n2{background:color-mix(in oklab,var(--barra) 48%,var(--cartao))}
-.cel.n3,.escala .n3{background:color-mix(in oklab,var(--barra) 65%,var(--cartao))}
+.cel{height:26px;border-radius:4px;background:var(--fundo);box-shadow:inset 0 0 0 1px var(--linha)}
+.cel.n1,.escala .n1{background:color-mix(in oklab,var(--barra) 22%,var(--cartao))}
+.cel.n2,.escala .n2{background:color-mix(in oklab,var(--barra) 42%,var(--cartao))}
+.cel.n3,.escala .n3{background:color-mix(in oklab,var(--barra) 62%,var(--cartao))}
 .cel.n4,.escala .n4{background:color-mix(in oklab,var(--barra) 82%,var(--cartao))}
 .cel.n5,.escala .n5{background:var(--barra)}
 .cel[class*=" n"]{box-shadow:none}
@@ -88,6 +104,19 @@ h3{font-size:14px;margin:16px 0 4px}
 .subfiltro{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
 .dupla{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:10px}
 .dupla .numero{padding:12px}
+.topo-graf{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}.topo-graf h2{margin:0}
+.alterna button[hidden]{display:none}
+.trilha{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:-4px 0 14px;font-size:14px;min-height:32px}
+.trilha .sep{color:var(--fraco)}
+.trilha button{font:inherit;font-size:13px;border:1px solid var(--linha);background:var(--cartao);color:var(--texto);border-radius:999px;padding:3px 10px;cursor:pointer;min-height:28px}
+.trilha button.chip{border-color:var(--texto);font-weight:600}
+.trilha button.nivel{border:0;background:none;text-decoration:underline;padding:3px 2px}
+.trilha .aqui{font-weight:600}
+.item.ativo{background:color-mix(in srgb,var(--texto) 9%,transparent);box-shadow:inset 3px 0 0 var(--texto)}
+.item.apagado{opacity:.45}
+.item.apagado:hover,.item.apagado:focus{opacity:.85}
+.item.volta{font-weight:600}
+.alvo{cursor:pointer}
 #dica{position:fixed;display:none;pointer-events:none;z-index:9;background:var(--cartao);color:var(--texto);border:1px solid var(--linha);border-radius:8px;padding:8px 12px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);white-space:pre;max-width:90vw}
 </style>
 </head>
@@ -98,9 +127,13 @@ h3{font-size:14px;margin:16px 0 4px}
       <rect x="1" y="3" width="10" height="22" rx="3" fill="none" stroke="var(--texto)" stroke-width="2"/>
       <rect x="13" y="3" width="10" height="22" rx="3" fill="none" stroke="var(--texto)" stroke-width="2"/>
       <rect x="25" y="3" width="10" height="22" rx="3" fill="var(--texto)"/>
-      <path class="d" d="M4 14h4" stroke="var(--aviso)" stroke-width="2"/>
-      <path class="d d2" d="M16 14h4" stroke="var(--aviso)" stroke-width="2"/>
-      <path class="d d3" d="M28 14h4" stroke="var(--aviso)" stroke-width="2"/>
+      <clipPath id="janela"><rect x="25" y="3" width="10" height="22" rx="3"/></clipPath>
+      <text class="d" x="6" y="19.5" text-anchor="middle" fill="var(--texto)">0</text>
+      <text class="d d2" x="18" y="19.5" text-anchor="middle" fill="var(--texto)">0</text>
+      <g clip-path="url(#janela)"><g class="roda">
+        <text x="30" y="19.5" text-anchor="middle" fill="var(--cartao)">0</text>
+        <text x="30" y="41.5" text-anchor="middle" fill="var(--cartao)">1</text>
+      </g></g>
     </svg>
     <h1>OdometrIA</h1>
     <span class="fraco" data-i="lema"></span>
@@ -121,6 +154,7 @@ h3{font-size:14px;margin:16px 0 4px}
     <span class="cot" id="caixa-cot" hidden><span class="par"><label for="cotacao">1 US$ =</label><input id="cotacao" type="text" inputmode="decimal" autocomplete="off"></span><span class="fraco" id="origem-cot"></span><button type="button" class="ligacao" id="sugerida" data-i="usarSugerida"></button></span>
     <span class="par"><label for="idioma" data-i="idioma"></label><select id="idioma"><option value="pt">Português</option><option value="en">English</option></select></span>
   </div>
+  <nav class="trilha" id="trilha"></nav>
   <div id="aba-consumo" role="tabpanel" aria-labelledby="aba-btn-consumo">
   <section class="cartao marcador">
     <div><div class="fraco" id="rotulo-total"></div><div class="rolos" id="rolos" role="img"></div><div class="fraco" id="faixa"></div></div>
@@ -128,7 +162,7 @@ h3{font-size:14px;margin:16px 0 4px}
   </section>
   <div class="numeros" id="numeros"></div>
   <section class="cartao">
-    <h2 id="t-dia" data-i="porDia"></h2>
+    <div class="topo-graf"><h2 id="t-dia" data-i="porDia"></h2><span class="alterna" role="group" id="grao"><button type="button" id="g-dia" data-i="grDia"></button><button type="button" id="g-sem" data-i="grSem"></button><button type="button" id="g-mes" data-i="grMes"></button></span></div>
     <div class="legenda" id="legenda"></div>
     <div class="rolagem" id="grafico"></div>
     <details><summary data-i="verTabela"></summary><div class="rolagem" id="tab-dia"></div></details>
@@ -139,9 +173,10 @@ h3{font-size:14px;margin:16px 0 4px}
     <section class="cartao"><h2 data-i="porSkill"></h2><div class="fraco" data-i="notaSkill"></div><div id="skills"></div></section>
     <section class="cartao"><h2 data-i="porAgente"></h2><div id="agentes"></div></section>
   </div>
-  <section class="cartao" style="margin-top:16px"><h2 data-i="sessoes"></h2><div class="rolagem" id="sessoes"></div></section>
+  <section class="cartao" style="margin-top:16px"><h2 data-i="sessoes"></h2><div class="fraco" id="nota-sessoes"></div><div class="rolagem" id="sessoes"></div></section>
   </div>
   <div id="aba-ind" role="tabpanel" aria-labelledby="aba-btn-ind" hidden>
+  <div class="aviso" id="ind-filtro" hidden></div>
   <div class="numeros" id="ind-ritmo"></div>
   <div class="fraco" id="ind-ritmo-nota" style="margin:-6px 0 16px"></div>
   <div class="grade" style="margin-top:0">
@@ -187,7 +222,7 @@ const NOMES = {opus:"Opus",sonnet:"Sonnet",fable:"Fable",haiku:"Haiku"};
 const T = {
 pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",periodo:"Período",idioma:"Idioma",tudo:"Tudo",exportar:"Exportar CSV",ocultar:"ocultar nomes no CSV",
   rotuloMes:{em_curso:" (em curso)",pode_faltar:" (pode faltar)",lacuna:" (lacuna)"},total:"Equivalente em API no período",faixa:(a,b)=>`de ${a} a ${b}`,onde:"Onde foi o consumo",
-  porDia:"Equivalente em API por dia",verTabela:"Ver em tabela",porProjeto:"Por projeto",
+  porDia:"Equivalente em API por dia",porMes:"Equivalente em API por mês",isolar:f=>`Mostrar só ${f}; clique de novo para voltar a todos`,soModelo:f=>` · só ${f}`,porSemana:"Equivalente em API por semana",grDia:"Dia",grSem:"Semana",grMes:"Mês",fSemana:"Semana",semanaDe:d=>`sem. de ${d}`,dicaSem:"Clique para abrir os dias da semana.",vsAnterior:"Contra o período anterior",vsSub:(a,b,r)=>`${a} contra ${b} em ${r}`,vsMesmos:n=>` (mesmos ${n} dias)`,semAntes:r=>`sem uso em ${r}`,fProjeto:"Projeto",fPasta:"Pasta",fModelo:"Modelo",fOrigem:"Origem",fSkill:"Skill",fAgente:"Subagente",fDia:"Dia",limpar:"Limpar filtros",tirar:r=>`Tirar o filtro ${r}`,filtros:"Filtros",dicaFiltro:"Clique para filtrar a página; clique de novo para tirar.",dicaMes:"Clique para abrir os dias do mês.",dicaDia:"Clique para filtrar o dia; clique de novo para voltar ao mês.",voltarArea:"voltar a todos os projetos",notaFiltroInd:"Os indicadores valem para o período inteiro e não seguem os filtros de projeto, modelo, origem, skill, subagente e dia.",notaFiltroSess:"Esta lista segue só o período e os filtros de projeto e pasta.",acumulado:"Acumulado no mês (eixo da direita)",linhaPlano:"Mensalidade",dicaAcum:v=>`acumulado: ${v}`,verTabela:"Ver em tabela",porProjeto:"Por projeto",
   abrirArea:"Clique num projeto para abrir as pastas. * = parte ou todo o valor foi inferido pelos arquivos que a sessão tocou.",
   porModelo:"Por modelo",porOrigem:"Por origem",porSkill:"Por skill",notaSkill:"Só chamadas que o Claude Code atribuiu a uma skill.",
   porAgente:"Por subagente",sessoes:"Sessões mais pesadas",conferencia:"Conferência com o contador do Claude Code",
@@ -265,7 +300,7 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   opTema:"Usar as suas cores",opPadrao:"Voltar ao tema padrão",frPadrao:"/odometria:tema volte ao tema padrão",opGrupo:"Agrupar o painel por cliente",frGrupo:"Agrupe o painel da OdometrIA por cliente."},
 en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",periodo:"Period",idioma:"Language",tudo:"All time",exportar:"Export CSV",ocultar:"hide names in the CSV",
   rotuloMes:{em_curso:" (in progress)",pode_faltar:" (may miss data)",lacuna:" (gap)"},total:"API-equivalent cost in the period",faixa:(a,b)=>`from ${a} to ${b}`,onde:"Where the usage went",
-  porDia:"API-equivalent cost per day",verTabela:"View as table",porProjeto:"By project",
+  porDia:"API-equivalent cost per day",porMes:"API-equivalent cost per month",isolar:f=>`Show only ${f}; click again to show all`,soModelo:f=>` · ${f} only`,porSemana:"API-equivalent cost per week",grDia:"Day",grSem:"Week",grMes:"Month",fSemana:"Week",semanaDe:d=>`week of ${d}`,dicaSem:"Click to open the days of the week.",vsAnterior:"Versus previous period",vsSub:(a,b,r)=>`${a} versus ${b} in ${r}`,vsMesmos:n=>` (same ${n} days)`,semAntes:r=>`no use in ${r}`,fProjeto:"Project",fPasta:"Folder",fModelo:"Model",fOrigem:"Source",fSkill:"Skill",fAgente:"Subagent",fDia:"Day",limpar:"Clear filters",tirar:r=>`Remove the ${r} filter`,filtros:"Filters",dicaFiltro:"Click to filter the page; click again to remove.",dicaMes:"Click to open the days of the month.",dicaDia:"Click to filter the day; click again to go back to the month.",voltarArea:"back to all projects",notaFiltroInd:"Indicators cover the whole period and do not follow the project, model, source, skill, subagent and day filters.",notaFiltroSess:"This list follows only the period and the project and folder filters.",acumulado:"Month to date (right axis)",linhaPlano:"Subscription",dicaAcum:v=>`month to date: ${v}`,verTabela:"View as table",porProjeto:"By project",
   abrirArea:"Click a project to see its folders. * = part or all of the value was inferred from the files the session touched.",
   porModelo:"By model",porOrigem:"By source",porSkill:"By skill",notaSkill:"Only calls Claude Code attributed to a skill.",
   porAgente:"By subagent",sessoes:"Heaviest sessions",conferencia:"Cross-check against the Claude Code counter",
@@ -397,17 +432,23 @@ document.addEventListener("focusin",e=>{if(e.target.hasAttribute("data-tip")){co
 document.addEventListener("focusout",()=>dica.style.display="none");
 
 function item(nome, v, max, total, extra={}, tag="div"){
-  const e=el(tag,{class:"item"+(extra.filho?" filho":""),tabindex:"0","data-tip":`${nome}\n${dinheiro(v.usd)} · ${dec(100*v.usd/(total||1))}% ${t.pct}\n${num(v.n)} ${t.chamadas}`});
+  if(extra.clique)tag="button";
+  const cls="item"+(extra.filho?" filho":"")+(extra.estado?" "+extra.estado:"");
+  const e=el(tag,{class:cls,tabindex:"0","data-tip":`${nome}\n${dinheiro(v.usd)} · ${dec(100*v.usd/(total||1))}% ${t.pct}\n${num(v.n)} ${t.chamadas}`+(extra.clique?"\n"+t.dicaFiltro:"")});
+  if(extra.clique){e.type="button";e.onclick=extra.clique;if(extra.estado==="ativo")e.setAttribute("aria-pressed","true")}
   e.append(el("span",{class:"nome"},(extra.marca||"")+nome));
   const tr=el("span",{class:"trilho"}), b=el("span");b.style.width=(100*v.usd/(max||1))+"%";if(extra.cor)b.style.background=extra.cor;tr.append(b);
   e.append(tr, el("span",{class:"val"},`${dinheiro(v.usd)} · ${pct(v.usd,total)}`));
   return e;
 }
-function ranking(id, pares, total, rotulo=k=>k, limite=12){
+function ranking(id, pares, total, rotulo=k=>k, limite=12, campo=null, cor=null){
   const alvo=$(id);alvo.replaceChildren();
   if(!pares.length){alvo.append(el("div",{class:"fraco"},t.nada));return}
   const max=pares[0][1].usd;
-  pares.slice(0,limite).forEach(([k,v])=>alvo.append(item(rotulo(k),v,max,total)));
+  const extra=k=>campo?{clique:()=>alternar(campo,k),estado:F[campo]===undefined?"":F[campo]===k?"ativo":"apagado",cor:cor&&cor(k)}:{};
+  // o item filtrado fica visível mesmo fora dos primeiros
+  const vis=pares.slice(0,limite);if(campo&&F[campo]!==undefined&&!vis.some(([k])=>k===F[campo])){const x=pares.find(([k])=>k===F[campo]);if(x)vis.push(x)}
+  vis.forEach(([k,v])=>alvo.append(item(rotulo(k),v,max,total,extra(k))));
   if(pares.length>limite){const r=pares.slice(limite).reduce((a,[,v])=>({usd:a.usd+v.usd,n:a.n+v.n}),{usd:0,n:0});alvo.append(item(t.mais(pares.length-limite),r,max,total))}
 }
 function tabela(id, cab, linhas, texto=[]){
@@ -416,17 +457,56 @@ function tabela(id, cab, linhas, texto=[]){
   $(id).replaceChildren(tb);
 }
 
-const abertas = new Set();
+// ---- filtros cruzados: um clique numa barra filtra a página toda; a trilha volta (drillup)
+const F = {};
+const CAMPOS = ["sem","dia","area","sub","modelo","origem","skill","agente"];
+// semana de segunda a domingo, como a grade de horário; a chave é a data da segunda
+const ISO = d => d.toISOString().slice(0,10);
+const segunda = dia => {const d=new Date(dia+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-(d.getUTCDay()+6)%7);return ISO(d)};
+const somaDias = (dia,n) => {const d=new Date(dia+"T12:00:00Z");d.setUTCDate(d.getUTCDate()+n);return ISO(d)};
+for(const r of L)r.sem=segunda(r.dia);
+// cada visual vê os filtros dos outros, não o próprio: dá para trocar a escolha sem limpar antes
+const filtrado = (rows, ...exceto) => rows.filter(r=>CAMPOS.every(c=>exceto.includes(c)||(exceto.includes("area")&&c==="sub")||F[c]===undefined||r[c]===F[c]));
+let grao = null;
+let isolada = null;  // família mostrada sozinha no gráfico, apoiada no zero; não filtra o resto da página  // granularidade do gráfico; null = a do nível (Tudo: mês; mês aberto: dia)
+function alternar(c, v){
+  if(F[c]===v){delete F[c];if(c==="area")delete F.sub}
+  else{F[c]=v;if(c==="area")delete F.sub}
+  if(c==="sem"){delete F.dia;grao=F.sem!==undefined?"dia":null}
+  dica.style.display="none";render();
+}
 function areas(rows,total){
   const alvo=$("areas");alvo.replaceChildren();
-  const pares=somar(rows,r=>r.area);if(!pares.length)return;
-  const max=pares[0][1].usd;
-  for(const [a,v] of pares){
-    const b=item(area(a),v,max,total,{marca:abertas.has(a)?"▾ ":"▸ "},"button");b.setAttribute("aria-expanded",abertas.has(a));
-    b.onclick=()=>{abertas.has(a)?abertas.delete(a):abertas.add(a);dica.style.display="none";areas(rows,total)};
-    alvo.append(b);
-    if(abertas.has(a)){const da=rows.filter(r=>r.area===a), inf=new Set(da.filter(r=>r.inf).map(r=>pasta(r.sub)));somar(da,r=>pasta(r.sub)).forEach(([s,w])=>alvo.append(item(s+(inf.has(s)?" *":""),w,max,total,{filho:true})))}
+  if(F.area===undefined){
+    const pares=somar(rows,r=>r.area);if(!pares.length)return;
+    const max=pares[0][1].usd;
+    for(const [a,v] of pares)alvo.append(item(area(a),v,max,total,{marca:"▸ ",clique:()=>alternar("area",a)}));
+    return;
   }
+  // dentro do projeto: as pastas; o projeto fica no topo para voltar
+  const da=rows.filter(r=>r.area===F.area), tot=soma(da,r=>r.usd);
+  alvo.append(item(area(F.area),{usd:tot,n:soma(da,r=>r.n)},tot,total,{marca:"▾ ",estado:"ativo volta",clique:()=>alternar("area",F.area)}));
+  const inf=new Set(da.filter(r=>r.inf).map(r=>r.sub)), pares=somar(da,r=>r.sub||"\u0000raiz");
+  if(!pares.length)return;
+  const max=pares[0][1].usd;
+  for(const [k,w] of pares){const s=k==="\u0000raiz"?"":k;
+    alvo.append(item(pasta(s)+(inf.has(s)?" *":""),w,max,total,{filho:true,clique:()=>alternar("sub",s),estado:F.sub===undefined?"":F.sub===s?"ativo":"apagado"}))}
+}
+function trilha(mes){
+  const n=$("trilha");n.replaceChildren();n.setAttribute("aria-label",t.filtros);
+  const nivel=(txt,f)=>{const b=el("button",{type:"button",class:"nivel"},txt);b.onclick=f;return b};
+  const sep=()=>el("span",{class:"sep","aria-hidden":"true"},"›");
+  // Tudo › mês › semana › dia; cada nível clicável sobe até ele (drillup)
+  const niveis=[[t.tudo,()=>{$("mes").value="";delete F.sem;delete F.dia;grao=null;render()}]];
+  if(mes)niveis.push([nomeMes(mes),()=>{delete F.sem;delete F.dia;grao=null;render()}]);
+  if(F.sem!==undefined)niveis.push([t.semanaDe(diaMes(F.sem)),()=>{delete F.dia;grao="dia";render()}]);
+  if(F.dia!==undefined)niveis.push([diaMes(F.dia),null]);
+  niveis.forEach(([r,f],i)=>{if(i)n.append(sep());n.append(i===niveis.length-1?el("span",{class:"aqui"},r):nivel(r,f))});
+  const nomes={area:t.fProjeto,sub:t.fPasta,modelo:t.fModelo,origem:t.fOrigem,skill:t.fSkill,agente:t.fAgente};
+  const valor={area:area,sub:pasta,origem:k=>t[k]||k};
+  const ativos=Object.keys(nomes).filter(c=>F[c]!==undefined);
+  for(const c of ativos){const r=`${nomes[c]}: ${(valor[c]||(x=>x))(F[c])}`, b=el("button",{type:"button",class:"chip","aria-label":t.tirar(r)},r+" ×");b.onclick=()=>alternar(c,F[c]);n.append(b)}
+  if(ativos.length||F.dia!==undefined||F.sem!==undefined){const b=el("button",{type:"button"},t.limpar);b.onclick=()=>{for(const c of CAMPOS)delete F[c];grao=null;render()};n.append(b)}
 }
 
 function dias(rows){
@@ -437,23 +517,68 @@ function dias(rows){
 }
 function porDia(rows){const m={};for(const r of rows){const d=m[r.dia]||(m[r.dia]={});d[r.fam]=(d[r.fam]||0)+r.usd}return m}
 
-function grafico(rows){
-  const caixa=$("grafico"), ds=dias(rows), m=porDia(rows);caixa.replaceChildren();
+function degraus(bruto){const base=Math.pow(10,Math.floor(Math.log10(bruto/4))), tick=[1,2,2.5,5,10].map(x=>x*base).find(x=>x*4>=bruto);return tick}
+// mês escolhido: a linha do acumulado (eixo da direita) mostra o dia em que o uso passa da mensalidade, se houver plano
+function grafico(rows, mes, g){
+  const caixa=$("grafico");caixa.replaceChildren();
+  // a barra é um mês, uma semana ou um dia; o clique desce um nível (mês › semana › dia) ou filtra o dia
+  const chave=r=>g==="mes"?r.dia.slice(0,7):g==="sem"?r.sem:r.dia;
+  let ds;
+  if(g==="mes")ds=[...new Set(rows.map(chave))].sort();
+  else if(g==="sem"){const ks=rows.map(chave).sort();ds=[];if(ks.length)for(let d=ks[0];d<=ks[ks.length-1];d=somaDias(d,7))ds.push(d)}
+  else if(F.sem!==undefined)ds=Array.from({length:7},(_,i)=>somaDias(F.sem,i)).filter(d=>!mes||d.startsWith(mes));  // a semana inteira, dia sem uso inclusive
+  else if(mes&&rows.length){const ult=rows.reduce((x,r)=>r.dia>x?r.dia:x,"");ds=dias([{dia:mes+"-01"},{dia:ult}])}  // o mês desde o dia 1
+  else ds=dias(rows);
+  const m={};
+  for(const r of rows){if(isolada&&r.fam!==isolada)continue;const c=chave(r), d=m[c]||(m[c]={});d[r.fam]=(d[r.fam]||0)+r.usd}
+  const rot=g==="mes"?nomeMes:g==="sem"?d=>t.semanaDe(diaMes(d)):diaMes, mensal=g==="mes";
+  const escolhido=g==="dia"?F.dia:g==="sem"?F.sem:undefined;
+  $("t-dia").textContent=(g==="mes"?t.porMes:g==="sem"?t.porSemana:t.porDia)+(isolada?t.soModelo(nomeFam(isolada)):"");
   if(!ds.length)return;
   const total=d=>Object.values(m[d]||{}).reduce((a,b)=>a+b,0), k=fator();
-  const bruto=Math.max(...ds.map(total))*k||1, base=Math.pow(10,Math.floor(Math.log10(bruto/4))), tick=[1,2,2.5,5,10].map(x=>x*base).find(x=>x*4>=bruto), max=tick*4;
+  const tick=degraus(Math.max(...ds.map(total))*k||1), max=tick*4;
   const rotulos=[0,1,2,3,4].map(i=>simbolo()+" "+num(+(tick*i).toPrecision(12)));
-  const E=Math.max(76,14+7.5*Math.max(...rotulos.map(r=>r.length))), B=26, TOPO=8, H=300, W=Math.max(caixa.clientWidth, E+ds.length*26), passo=(W-E-8)/ds.length, larg=Math.min(passo*0.7,44);
-  const yT=v=>TOPO+(H-TOPO-B)*(1-v/max), y=v=>yT(v*k);
+  const pl=D.plano, valorPlano=mes&&!isolada&&pl&&pl.mensalidade_usd?pl.mensalidade_usd:0, comAcum=!!mes&&g==="dia"&&F.sem===undefined&&ds.length>1;
+  const acum=[];ds.reduce((a,d)=>{const v=a+total(d);acum.push(v);return v},0);
+  const tickD=comAcum?degraus(Math.max(acum[acum.length-1],valorPlano*1.08)*k||1):0, maxD=tickD*4;
+  const rotD=comAcum?[0,1,2,3,4].map(i=>simbolo()+" "+num(+(tickD*i).toPrecision(12))):[];
+  const E=Math.max(76,14+7.5*Math.max(...rotulos.map(r=>r.length))), Dir=comAcum?Math.max(70,14+7.5*Math.max(...rotD.map(r=>r.length))):8;
+  const B=26, TOPO=10, H=300, W=Math.max(caixa.clientWidth, E+Dir+ds.length*26), passo=(W-E-Dir)/ds.length, larg=Math.min(passo*0.68,42);
+  const yT=v=>TOPO+(H-TOPO-B)*(1-v/max), y=v=>yT(v*k), yD=v=>TOPO+(H-TOPO-B)*(1-v*k/maxD);
   const s=svg("svg",{width:W,height:H,role:"img","aria-labelledby":"t-dia"});
-  for(let i=0;i<=4;i++){s.append(svg("line",{x1:E,x2:W-4,y1:yT(tick*i),y2:yT(tick*i),stroke:"var(--linha)"}));const tx=svg("text",{x:E-8,y:yT(tick*i)+4,"text-anchor":"end"});tx.textContent=rotulos[i];s.append(tx)}
-  const cada=Math.ceil(46/passo);
+  for(let i=0;i<=4;i++){
+    s.append(svg("line",{x1:E,x2:W-Dir,y1:yT(tick*i),y2:yT(tick*i),stroke:"var(--linha)","stroke-dasharray":i?"2 4":""}));
+    const tx=svg("text",{x:E-8,y:yT(tick*i)+4,"text-anchor":"end"});tx.textContent=rotulos[i];s.append(tx);
+    if(comAcum){const td=svg("text",{x:W-Dir+8,y:yT(tick*i)+4,"text-anchor":"start"});td.textContent=rotD[i];s.append(td)}
+  }
+  const cada=Math.ceil(46/passo), cx=i=>E+i*passo+passo/2;
   ds.forEach((d,i)=>{
-    const x=E+i*passo+(passo-larg)/2;let acum=0;
-    for(const f of FAMS){const v=(m[d]||{})[f]||0;if(!v)continue;const h=y(acum)-y(acum+v);s.append(svg("rect",{x,y:y(acum+v),width:larg,height:Math.max(h-(h>3?2:0),0.5),fill:`var(--${f})`}));acum+=v}
-    if(i%cada===0){const tx=svg("text",{x:x+larg/2,y:H-8,"text-anchor":"middle"});tx.textContent=diaMes(d);s.append(tx)}
+    const x=E+i*passo+(passo-larg)/2;let acumD=0;
+    const gr=svg("g",escolhido!==undefined&&escolhido!==d?{opacity:".3"}:{});s.append(gr);
+    const fams=FAMS.filter(f=>(m[d]||{})[f]), topo=fams[fams.length-1];
+    for(const f of fams){const v=m[d][f];const h=y(acumD)-y(acumD+v), alto=Math.max(h-(h>3?2:0),0.5);
+      // só o segmento de cima ganha cantos arredondados
+      if(f===topo&&alto>4){const r=Math.min(4,larg/2,alto),y0=y(acumD+v);gr.append(svg("path",{d:`M${x},${y0+alto}V${y0+r}Q${x},${y0} ${x+r},${y0}H${x+larg-r}Q${x+larg},${y0} ${x+larg},${y0+r}V${y0+alto}Z`,fill:`var(--${f})`}))}
+      else gr.append(svg("rect",{x,y:y(acumD+v),width:larg,height:alto,fill:`var(--${f})`}));
+      acumD+=v}
+    if(i%cada===0){const tx=svg("text",{x:x+larg/2,y:H-8,"text-anchor":"middle"});tx.textContent=rot(d);s.append(tx)}
+  });
+  if(comAcum){
+    if(valorPlano){const ym=yD(valorPlano);s.append(svg("line",{x1:E,x2:W-Dir,y1:ym,y2:ym,stroke:"var(--aviso)","stroke-width":1.5,"stroke-dasharray":"6 4"}));
+      const tm=svg("text",{x:W-Dir-6,y:ym-6,"text-anchor":"end",style:"fill:var(--aviso);font-weight:600"});tm.textContent=t.linhaPlano+" "+dinheiro(valorPlano);s.append(tm)}
+    const pts=acum.map((v,i)=>`${cx(i).toFixed(1)},${yD(v).toFixed(1)}`).join(" ");
+    s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--cartao)","stroke-width":5,"stroke-linejoin":"round","stroke-linecap":"round"}));
+    s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--texto)","stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"}));
+    const u=acum.length-1;s.append(svg("circle",{cx:cx(u),cy:yD(acum[u]),r:4,fill:"var(--texto)",stroke:"var(--cartao)","stroke-width":2}));
+  }
+  ds.forEach((d,i)=>{
     const linhas=FAMS.filter(f=>(m[d]||{})[f]).map(f=>`${dinheiro(m[d][f])}  ${nomeFam(f)}`);
-    s.append(svg("rect",{class:"alvo",x:E+i*passo,y:TOPO,width:passo,height:H-TOPO-B,tabindex:"0","data-tip":[diaMes(d)+" · "+dinheiro(total(d)),...linhas].join("\n")}));
+    if(comAcum)linhas.push(t.dicaAcum(dinheiro(acum[i])));
+    const abrir=g==="mes"?()=>{$("mes").value=d;delete F.sem;delete F.dia;grao=null;dica.style.display="none";render()}:g==="sem"?()=>alternar("sem",d):()=>alternar("dia",d);
+    linhas.push(g==="mes"?t.dicaMes:g==="sem"?t.dicaSem:t.dicaDia);
+    const a=svg("rect",{class:"alvo",x:E+i*passo,y:TOPO,width:passo,height:H-TOPO-B,tabindex:"0","data-tip":[rot(d)+" · "+dinheiro(total(d)),...linhas].join("\n")});
+    if(abrir){a.setAttribute("role","button");a.addEventListener("click",abrir);a.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abrir()}})}
+    s.append(a);
   });
   caixa.append(s);
 }
@@ -464,10 +589,28 @@ function rolos(total){
   caixa.replaceChildren(el("span",{class:"moeda"},simbolo()),...[...texto].map(c=>el("span",/\d/.test(c)?{class:"d"}:{},c)));
 }
 
+// régua: quanto do mês a mensalidade cobre; o traço marca 1× e o que passa dele vai na cor de aviso
+function regua(vezes){
+  const r=el("div",{class:"regua","aria-hidden":"true"}), escala=Math.max(1.25,vezes*1.1), b=el("span");
+  b.style.width=(100*Math.min(vezes,escala)/escala)+"%";if(vezes>1)b.className="passou";
+  const marca=el("i");marca.style.left=`calc(${100/escala}% - 1px)`;r.append(b,marca);return r;
+}
+// linha dos dias do período, sem eixo: só a forma
+function faisca(v){
+  if(v.length<2)return null;
+  const W=200,H=30,mx=Math.max(...v)||1, x=i=>i*W/(v.length-1), y=a=>H-2-(H-4)*a/mx;
+  const s=svg("svg",{class:"mini",viewBox:`0 0 ${W} ${H}`,preserveAspectRatio:"none","aria-hidden":"true"});
+  const pts=v.map((a,i)=>`${x(i).toFixed(1)},${y(a).toFixed(1)}`).join(" ");
+  s.append(svg("polygon",{points:`0,${H} ${pts} ${W},${H}`,fill:"var(--barra)","fill-opacity":".16"}));
+  s.append(svg("polyline",{points:pts,fill:"none",stroke:"var(--barra)","stroke-width":1.5,"vector-effect":"non-scaling-stroke","stroke-linejoin":"round"}));
+  return s;
+}
 function sessoesDe(mes){
   const ss=new Map();
   for(const r of SS){
     if(mes&&r.mes!==mes)continue;
+    if(F.area!==undefined&&r.area!==F.area)continue;
+    if(F.sub!==undefined&&r.sub!==F.sub)continue;
     const x=ss.get(r.id)||{titulo:r.titulo,a:r.area,s:r.sub,usd:0,n:0,id:r.id,inicio:null,fim:null,sub:0,lido:0,ent:0};
     x.usd+=r.usd;x.n+=r.n;x.sub+=r.usd_sub;x.lido+=r.lido;x.ent+=r.entrada;
     if(r.inicio!==null){x.inicio=x.inicio===null?r.inicio:Math.min(x.inicio,r.inicio);x.fim=x.fim===null?r.fim:Math.max(x.fim,r.fim)}
@@ -491,7 +634,7 @@ function frases(rows,total,lista){
 // uma célula começada por = + - @ viraria fórmula na planilha
 const celula = (v, sep) => {let s=String(v);if(typeof v==="string"&&/^[=+\-@\t\r]/.test(s))s="'"+s;return s.includes(sep)||/["\n\r]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
 function montarCSV(){
-  const mes=$("mes").value, rows=mes?L.filter(r=>r.dia.startsWith(mes)):L, esconder=$("ocultar").checked;
+  const mes=$("mes").value, rows=filtrado(mes?L.filter(r=>r.dia.startsWith(mes)):L), esconder=$("ocultar").checked;
   const pt=lingua==="pt", sep=pt?";":",";
   const codigos={}, codigo=(tipo,v)=>{if(!esconder||!v||["@sem","@casa","@temporario"].includes(v))return v;const m=codigos[tipo]||(codigos[tipo]=new Map());if(!m.has(v))m.set(v,`${tipo}-${String(m.size+1).padStart(2,"0")}`);return m.get(v)};
   const valor=v=>pt?v.toFixed(6).replace(".",","):v.toFixed(6);
@@ -520,8 +663,36 @@ function mostrarCotacao(){
 }
 function trocarMoeda(){fixos();render()}
 
+// mesmo recorte (projeto, modelo...) no período anterior equivalente; mês em curso compara os mesmos dias
+function comparar(mes){
+  const fora=filtrado(L,"dia","sem"), somaEntre=(a,b)=>soma(fora.filter(r=>r.dia>=a&&r.dia<=b),r=>r.usd);
+  let a0,a1,b0,b1,rot,extra="";
+  if(F.dia!==undefined){a0=a1=F.dia;b0=b1=somaDias(F.dia,-1);rot=diaMes(b0)}
+  else if(F.sem!==undefined){a0=F.sem;a1=somaDias(F.sem,6);b0=somaDias(F.sem,-7);b1=somaDias(F.sem,-1);rot=t.semanaDe(diaMes(b0))}
+  else if(mes){
+    const ant=ISO(new Date(Date.UTC(+mes.slice(0,4),+mes.slice(5,7)-2,15))).slice(0,7);
+    const ultimo=ISO(new Date(Date.UTC(+mes.slice(0,4),+mes.slice(5,7),0)));
+    const ate=estadoMes(mes)==="em_curso"?L.reduce((x,r)=>r.dia.startsWith(mes)&&r.dia>x?r.dia:x,mes+"-01"):ultimo;
+    const nd=+ate.slice(8), fimAnt=ISO(new Date(Date.UTC(+ant.slice(0,4),+ant.slice(5,7),0)));
+    a0=mes+"-01";a1=ate;b0=ant+"-01";b1=ate===ultimo?fimAnt:(ant+"-"+String(Math.min(nd,+fimAnt.slice(8))).padStart(2,"0"));
+    rot=nomeMes(ant);if(ate!==ultimo)extra=t.vsMesmos(nd);
+  }
+  else return null;
+  const atual=somaEntre(a0,a1), antes=somaEntre(b0,b1);
+  if(!antes)return [t.vsAnterior,"–",t.semAntes(rot)];
+  return [t.vsAnterior,sinal((atual-antes)/antes,v=>Math.round(100*v)+"%"),t.vsSub(dinheiro(atual),dinheiro(antes),rot)+extra];
+}
 function render(){
-  const mes=$("mes").value, rows=mes?L.filter(r=>r.dia.startsWith(mes)):L;
+  const mes=$("mes").value, base=mes?L.filter(r=>r.dia.startsWith(mes)):L;
+  // semana e dia só valem se caem no período aberto
+  if(F.sem!==undefined&&!base.some(r=>r.sem===F.sem)){delete F.sem;delete F.dia;grao=null}
+  if(F.dia!==undefined&&!base.some(r=>r.dia===F.dia))delete F.dia;
+  let g=grao||(F.sem!==undefined?"dia":mes?"dia":"mes");
+  if(g==="mes"&&(mes||F.sem!==undefined))g="dia";
+  $("g-mes").hidden=!!mes||F.sem!==undefined;
+  for(const [id,v] of [["g-dia","dia"],["g-sem","sem"],["g-mes","mes"]])$(id).setAttribute("aria-pressed",String(g===v));
+  const rows=filtrado(base);
+  trilha(mes);
   const total=soma(rows,r=>r.usd), n=soma(rows,r=>r.n);
   const lido=soma(rows,r=>r.lido), ent=soma(rows,r=>r.ent+r.escr+r.lido);
   const ds=dias(rows), meses=new Set(rows.map(r=>r.dia.slice(0,7))).size, usados=new Set(rows.map(r=>r.dia)).size;
@@ -539,17 +710,27 @@ function render(){
     [t.porChamada,dinheiro(total/(usados||1)),t.diasUso(usados)],
     [t.cache,dec(100*lido/(ent||1))+"%",t.dosTokens],
     [t.nChamadas,num(n),t.inclui]];
-  $("numeros").replaceChildren(...cartoes.map(([r,v,s])=>{const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));return c}));
-  $("legenda").replaceChildren(...FAMS.filter(f=>rows.some(r=>r.fam===f)).map(f=>{const s=el("span"),i=el("i");i.style.background=`var(--${f})`;s.append(i,document.createTextNode(nomeFam(f)));return s}));
-  grafico(rows);
+  const cmp=comparar(mes);if(cmp)cartoes.push(cmp);
+  const mp=porDia(rows), serie=ds.map(d=>Object.values(mp[d]||{}).reduce((a,b)=>a+b,0));
+  const extras=[mes&&pl&&pl.mensalidade_usd?regua(total/pl.mensalidade_usd):null, faisca(serie), null, null, null];
+  $("numeros").replaceChildren(...cartoes.map(([r,v,s],i)=>{const c=el("div",{class:"cartao numero"});c.append(el("span",{class:"fraco"},r),el("b",{},v),el("span",{class:"fraco"},s));if(extras[i])c.append(extras[i]);return c}));
+  if(isolada&&!rows.some(r=>r.fam===isolada))isolada=null;
+  const leg=FAMS.filter(f=>rows.some(r=>r.fam===f)).map(f=>{
+    const b=el("button",{type:"button",class:isolada&&isolada!==f?"apagado":"","aria-pressed":String(isolada===f),title:t.isolar(nomeFam(f))}),i=el("i");
+    i.style.background=`var(--${f})`;b.append(i,document.createTextNode(nomeFam(f)));
+    b.onclick=()=>{isolada=isolada===f?null:f;render()};return b});
+  if(mes&&g==="dia"&&F.sem===undefined&&ds.length>1){const s=el("span");s.append(el("i",{class:"traco"}),document.createTextNode(t.acumulado));leg.push(s);
+    if(pl&&pl.mensalidade_usd&&!isolada){const s2=el("span");s2.append(el("i",{class:"traco tracejado"}),document.createTextNode(t.linhaPlano));leg.push(s2)}}
+  $("legenda").replaceChildren(...leg);
+  // na granularidade semana o gráfico mostra todas as semanas e destaca a escolhida
+  grafico(g==="sem"?filtrado(base,"dia","sem"):filtrado(base,"dia"),mes,g);
   const m=porDia(rows);
   tabela("tab-dia",[t.dia,...FAMS.map(nomeFam),t.tot],ds.map(d=>[diaMes(d),...FAMS.map(f=>dinheiro((m[d]||{})[f]||0)),dinheiro(Object.values(m[d]||{}).reduce((a,b)=>a+b,0))]));
-  areas(rows,total);
-  const mods=somar(rows,r=>r.modelo), alvo=$("modelos");alvo.replaceChildren();
-  mods.forEach(([k,v])=>alvo.append(item(k,v,mods[0][1].usd,total,{cor:`var(--${rows.find(r=>r.modelo===k).fam})`})));
-  ranking("origens",somar(rows,r=>r.origem),total,k=>t[k]||k);
-  ranking("skills",somar(rows,r=>r.skill),total);
-  ranking("agentes",somar(rows,r=>r.agente),total);
+  const ra=filtrado(base,"area");areas(F.area===undefined?ra:filtrado(base,"sub"),soma(F.area===undefined?ra:filtrado(base,"sub"),r=>r.usd));
+  const rm=filtrado(base,"modelo"), famDe=k=>`var(--${L.find(r=>r.modelo===k).fam})`;
+  ranking("modelos",somar(rm,r=>r.modelo),soma(rm,r=>r.usd),k=>k,99,"modelo",famDe);
+  for(const [id,c,rot] of [["origens","origem",k=>t[k]||k],["skills","skill",k=>k],["agentes","agente",k=>k]]){const rr=filtrado(base,c);ranking(id,somar(rr,r=>r[c]),soma(rr,r=>r.usd),rot,12,c)}
+  $("nota-sessoes").textContent=["modelo","origem","skill","agente","dia"].some(c=>F[c]!==undefined)?t.notaFiltroSess:"";
   tabela("sessoes",[t.sessao,t.projeto,t.equiv,t.nChamadas],lista.slice(0,20).map(x=>[`${x.titulo} (${x.id.slice(0,8)})`,caminho(x.a,x.s),dinheiro(x.usd),num(x.n)]),[0,1]);
   indicadores(mes,rows,total);
 }
@@ -647,7 +828,7 @@ function caras(mes, total){
     lista.map(x=>[`${x.titulo} (${x.id.slice(0,8)})`,caminho(x.a,x.s),dinheiro(x.usd),num(x.n),duracao(x.inicio===null?null:x.fim-x.inicio),pct(x.sub,x.usd),pct(x.lido,x.ent)]),[0,1]);
 }
 
-function indicadores(mes, rows, total){ritmo(mes,total);cache(mes);trocaModelo(mes,rows);horario(mes);caras(mes,total)}
+function indicadores(mes, rows, total){const nf=$("ind-filtro");nf.hidden=!CAMPOS.some(c=>F[c]!==undefined);nf.textContent=t.notaFiltroInd;ritmo(mes,total);cache(mes);trocaModelo(mes,rows);horario(mes);caras(mes,total)}
 
 const idade = d => Math.floor((Date.now()-new Date(d))/864e5);
 function copiar(texto,b){
@@ -733,7 +914,7 @@ function fixos(){
 
 $("idioma").value=lingua;
 $("idioma").onchange=()=>{lingua=$("idioma").value;try{localStorage.setItem("odometria-idioma",lingua)}catch(e){}fixos();render()};
-$("mes").onchange=render;
+$("mes").onchange=()=>{delete F.sem;delete F.dia;grao=null;render()};
 $("moeda").onchange=()=>{moeda=$("moeda").value;lembrar("odometria-moeda",moeda);trocarMoeda()};
 $("cotacao").oninput=()=>{const v=lerNumero($("cotacao").value);if(v>0){lembrar(chaveCot(moeda),String(v));trocarMoeda()}};
 $("cotacao").onchange=()=>{if(!(lerNumero($("cotacao").value)>0)){lembrar(chaveCot(moeda),null);$("cotacao").blur();trocarMoeda()}};
@@ -743,6 +924,7 @@ $("aba-btn-consumo").onclick=()=>trocarAba("consumo");
 $("aba-btn-diag").onclick=()=>trocarAba("diag");
 $("aba-btn-ind").onclick=()=>trocarAba("ind");
 for(const id of ["troca-de","troca-para","troca-escopo"])$(id).onchange=render;
+for(const [id,v] of [["g-dia","dia"],["g-sem","sem"],["g-mes","mes"]])$(id).onclick=()=>{grao=v;dica.style.display="none";render()};
 for(const [id,v] of [["med-usd","usd"],["med-n","n"]])$(id).onclick=()=>{medida=v;lembrar("odometria-medida",v);render()};
 let largura=innerWidth;addEventListener("resize",()=>{if(innerWidth!==largura){largura=innerWidth;render()}});
 fixos();

@@ -1,20 +1,16 @@
 ---
-name: Feature request
-about: Suggest an idea for this project
+name: Ideia / Feature request
+about: Sugira uma melhoria / Suggest an improvement
 title: ''
-labels: ''
+labels: enhancement
 assignees: ''
 
 ---
 
-**Is your feature request related to a problem? Please describe.**
-A clear and concise description of what the problem is. Ex. I'm always frustrated when [...]
+<!-- Esta página é pública: não cite nome de cliente. / This page is public: do not name clients. -->
 
-**Describe the solution you'd like**
-A clear and concise description of what you want to happen.
+**O que você quer descobrir ou fazer / What you want to find out or do**
 
-**Describe alternatives you've considered**
-A clear and concise description of any alternative solutions or features you've considered.
+**Como você resolve isso hoje / How you do it today**
 
-**Additional context**
-Add any other context or screenshots about the feature request here.
+**Como imagina que funcione / How you picture it working**

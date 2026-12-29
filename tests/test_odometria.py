@@ -643,6 +643,19 @@ class Diagnostico(Base):
         self.assertEqual(json.loads(d["coleta"]["alertas"]), [])
         self.assertEqual(d["diagnostico"]["retencao"], 30)  # nem a retenção real da máquina
 
+    def test_demonstracao_tem_os_quatro_estados_em_qualquer_dia_do_ano(self):
+        # 29/12/2026: a lacuna ia de 28/10 a 01/11, marcava dois meses e nenhum ficava completo
+        dt = __import__("datetime")
+        for n in range(4 * 366):
+            hoje = dt.date(2026, 12, 1) + dt.timedelta(days=n)
+            for atraso in range(7):  # a 1.ª chamada inventada nem sempre cai no 1.º dia da janela
+                inicio = hoje - dt.timedelta(days=demo.DIAS - atraso)
+                meses = {(inicio + dt.timedelta(days=i)).isoformat()[:7] for i in range((hoje - inicio).days + 1)}
+                cobertura = (inicio + dt.timedelta(days=3)).isoformat()
+                estados = painel.estados_dos_meses(meses, cobertura, [demo.lacuna(hoje)], hoje)
+                self.assertEqual({x["estado"] for x in estados.values()},
+                                 {"pode_faltar", "lacuna", "completo", "em_curso"}, (hoje, atraso))
+
     def test_precos_do_usuario_se_juntam_aos_do_plugin(self):
         nova = {"desde": "2026-12-05", "input": 100, "output": 100, "cw5": 100, "cw1h": 100, "read": 100}
         (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": [nova]}}), "utf-8")

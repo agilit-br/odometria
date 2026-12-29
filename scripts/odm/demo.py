@@ -87,6 +87,20 @@ def escrever(pasta, dias=45, semente=7):
 DIAS = 100
 
 
+def lacuna(hoje):
+    """Até cinco dias em volta de 60 dias atrás, sem passar de um mês para o outro.
+
+    Uma lacuna em dois meses marcaria os dois, e em alguns dias do ano não sobraria nenhum mês completo.
+    """
+    centro = hoje - dt.timedelta(days=60)
+    de, ate = centro - dt.timedelta(days=2), centro + dt.timedelta(days=2)
+    if de.month != centro.month:
+        de = centro.replace(day=1)
+    if ate.month != centro.month:
+        ate = ate.replace(day=1) - dt.timedelta(days=1)
+    return [de.isoformat(), ate.isoformat()]
+
+
 def gerar(saida=None):
     dados_reais = comum.pasta_dados()
     saida = Path(saida or dados_reais / "painel-demo.html")
@@ -103,12 +117,11 @@ def gerar(saida=None):
         coletar.coletar(tmp / "dados", tmp / "projetos")
         db = coletar.abrir_base(tmp / "dados")
         # 100 dias cobrem ao menos 4 meses, e a aba Diagnóstico mostra os quatro estados: o 1.º mês começa antes
-        # da cobertura (pode faltar), uma lacuna cai 60 dias atrás, há um mês completo e o atual está em curso
+        # da cobertura (pode faltar), uma lacuna cai uns 60 dias atrás, há um mês completo e o atual segue em curso
         inicio = dt.date.fromisoformat(db.execute("SELECT MIN(dia) FROM chamadas").fetchone()[0])
         hoje = dt.date.today()
         coletar.meta(db, "cobertura_desde", (inicio + dt.timedelta(days=3)).isoformat())
-        coletar.meta(db, "lacunas", json.dumps([[(hoje - dt.timedelta(days=62)).isoformat(),
-                                                  (hoje - dt.timedelta(days=58)).isoformat()]]))
+        coletar.meta(db, "lacunas", json.dumps([lacuna(hoje)]))
         db.commit()
         db.close()
         return painel.gerar(tmp / "dados", saida, demo=True, arquivo_tema=dados_reais / "tema.css")

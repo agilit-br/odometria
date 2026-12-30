@@ -59,6 +59,8 @@ def _do_projeto(db, cfg, nome, pares):
     _, projeto = painel.agrupador(db, cfg)
     alvo = nome.strip().casefold()
     classes = {p: projeto(*p) for p in pares}
+    casa = comum.Path.home().as_posix()
+    com_repositorio = {c for c, raiz in db.execute("SELECT cwd, raiz FROM pastas") if raiz}
     achados = {p for p, (area, sub, _) in classes.items()
                if alvo in (_nome(area, "").casefold(), _nome(area, sub).casefold())}
     if not alvo or not achados:
@@ -67,16 +69,15 @@ def _do_projeto(db, cfg, nome, pares):
     blocos = set()
     for sessao, cwd in achados:
         if classes[(sessao, cwd)][2] or not cwd or painel.RE_TEMPORARIO.search(cwd):
-            # quem decide o projeto aqui é a sessão: ela toda só se nada dela for de outro projeto
-            if {p for p in pares if p[0] == sessao} <= achados:
-                blocos.add(("sessao", sessao))
-            else:
-                blocos.add(("par", f"{sessao}|{coletar.chave_pasta(cwd or '')}"))
+            # quem decide o projeto aqui é a sessão, mas só nesta pasta: retomada em outro projeto, ela conta lá
+            blocos.add(("par", f"{sessao}|{coletar.chave_pasta(cwd or '')}"))
             continue
         chave = coletar.chave_pasta(cwd)
         abaixo = {p for p in pares if (coletar.chave_pasta(p[1] or "") + "/").startswith(chave + "/")}
-        casa = classes[(sessao, cwd)][0] == "@casa"  # a árvore da pasta pessoal é quase tudo
-        blocos.add(("arvore" if abaixo <= achados and not casa else "exata", chave))
+        # a árvore da pasta pessoal, ou de uma que só guarda outras (C:/dev), levaria projetos que ainda nem existem
+        guarda_outras = classes[(sessao, cwd)][0] == "@casa" or (
+            painel.generica(cwd.rstrip("/"), casa) and cwd not in com_repositorio)
+        blocos.add(("arvore" if abaixo <= achados and not guarda_outras else "exata", chave))
     return sorted(blocos)
 
 

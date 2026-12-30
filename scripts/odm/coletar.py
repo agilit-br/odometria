@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS bloqueios(tipo TEXT, marca TEXT, PRIMARY KEY(tipo, ma
 COLS = ("chave ts dia sessao cwd modelo origem entrada saida cache_lido cache_5m cache_1h "
         "buscas velocidade geo skill agente plugin mcp").split()
 DA_PRIMEIRA = ("ts", "dia", "sessao", "cwd")  # vêm da cópia mais antiga; o resto, da de maior saída
-VERSAO_LEITOR = "1"  # mudar força a releitura de todos os arquivos
+VERSAO_LEITOR = "2"  # mudar força a releitura de todos os arquivos
 VERSAO_CUSTO = "2"  # mudar a fórmula de custo() força o recálculo da base inteira
 
 
@@ -138,6 +138,7 @@ class Inferencia:
 
     def __init__(self, cfg, bloqueio=None):
         self.nomes, partes, self.raizes = {}, [], []
+        self.bloqueio, self.finais = bloqueio, defaultdict(list)
         pastas = cfg.get("pastas") if isinstance(cfg, dict) else None
         for pasta in pastas if isinstance(pastas, list) else []:
             try:
@@ -152,13 +153,21 @@ class Inferencia:
             except (RuntimeError, OSError):  # "~outro" sem esse usuário, pasta sem permissão
                 continue
             # os dois últimos nomes bastam: o mesmo lugar aparece com raízes diferentes nos comandos
-            partes.append(re.escape("/".join(pasta.as_posix().rstrip("/").split("/")[-2:])))
+            final = "/".join(self.raizes[-1].split("/")[-2:])
+            self.finais[final.lower()].append(self.raizes[-1])
+            partes.append(re.escape(final))
         self.rx = re.compile(r"(?:%s)/([A-Za-z][\w\-]*)(?![\w\-.])" % "|".join(partes), re.I) if partes else None
 
     def achar(self, texto):
         if not self.rx:
             return []
-        return [self.nomes[n.lower()] for n in self.rx.findall(texto.replace("\\", "/")) if n.lower() in self.nomes]
+        return [self.nomes[m[1].lower()] for m in self.rx.finditer(texto.replace("\\", "/"))
+                if m[1].lower() in self.nomes and not self.esquecido(m[0][:-len(m[1]) - 1], m[1])]
+
+    def esquecido(self, final, nome):
+        """Outro cliente de mesmo nome, em outra raiz, não descobre o que foi esquecido: decide a pasta, não o nome."""
+        return bool(self.bloqueio) and any(self.bloqueio.pasta(f"{raiz}/{n}") for raiz in self.finais[final.lower()]
+                                           for n in {nome, self.nomes[nome.lower()]})
 
     def marca(self):
         return json.dumps([self.rx.pattern if self.rx else "", sorted(self.nomes)])
@@ -284,12 +293,13 @@ def aprender(db, bloqueio, lidas):
     tocadas = {s for s in vistas if bloqueio.tocou(s, locais.get(s, ()))}
     novas_marcas = set()
     for c in chamadas:
-        motivo = bloqueio.motivo(c["sessao"], c["cwd"])
+        # a cópia está na pasta da ramificada: só a original diz se a chamada é de uma pasta esquecida
+        motivo = bloqueio.motivo(c["sessao"], "" if c["copiada"] else c["cwd"])
         # a chamada que a base ainda tem é de outra sessão (o fork copia a original): não é o esquecido
         if motivo and not db.execute("SELECT 1 FROM chamadas WHERE chave=?", (c["chave"],)).fetchone():
             novas_marcas.add(bloqueio.marca(f"chamada:{motivo}", c["chave"]))
     bloqueio.chaves |= {m for _, m in novas_marcas}
-    tocadas |= {c["sessao"] for c in chamadas if bloqueio.esquecida(c["chave"])}
+    tocadas |= {c["copiada"] or c["sessao"] for c in chamadas if bloqueio.esquecida(c["chave"])}
     novas_marcas |= {bloqueio.marca("tocada", s) for s in tocadas}
     bloqueio.marcas |= novas_marcas
     guardar_marcas(db, novas_marcas)
@@ -311,7 +321,7 @@ def ler_arquivo(arq, inferencia, de_subagente):
             return
         primeira = min(antiga, linha, key=lambda x: x["ts"])
         maior = linha if linha["saida"] >= antiga["saida"] else antiga
-        chamadas[linha["chave"]] = {**maior, **{k: primeira[k] for k in DA_PRIMEIRA}}
+        chamadas[linha["chave"]] = {**maior, **{k: primeira[k] for k in (*DA_PRIMEIRA, "copiada")}}
 
     with open(arq, encoding="utf-8", errors="replace") as f:
         for bruta in f:
@@ -352,8 +362,11 @@ def ler_arquivo(arq, inferencia, de_subagente):
                 ent, sai, lido, c5, c1 = soma if zerado else topo
                 # fica só a última linha de cada mensagem: as parciais do streaming não contam
                 conferidas[base] = soma[:3] != topo[:3]
+                # a sessão ramificada (fork) copia o histórico; a linha copiada diz de que sessão veio a chamada
+                original = limpo(d.get("requestSessionId")) or sessao
                 comum_linha = {
-                    "ts": limpo(d["timestamp"]), "dia": dia_local(d["timestamp"]), "sessao": sessao,
+                    "ts": limpo(d["timestamp"]), "dia": dia_local(d["timestamp"]), "sessao": original,
+                    "copiada": sessao if original != sessao else None,  # a sessão em que a cópia está
                     "cwd": (limpo(d.get("cwd")) or "").replace("\\", "/"),
                     "velocidade": limpo(u.get("speed")), "geo": limpo(u.get("inference_geo")),
                     "skill": limpo(d.get("attributionSkill")),
@@ -452,9 +465,13 @@ def meta(db, chave, valor=None):
 
 
 def sql_upsert():
+    # a cópia do fork tem o mesmo horário da original: no empate vale a original, em qualquer ordem de leitura. A
+    # cópia só vence a linha que uma versão anterior gravou em nome da própria ramificada
+    primeira = ("excluded.ts < chamadas.ts OR (excluded.ts = chamadas.ts "
+                "AND (:copiada IS NULL OR chamadas.sessao = :copiada))")
     mudar = []
     for c in COLS[1:]:
-        condicao = "excluded.ts < chamadas.ts" if c in DA_PRIMEIRA else "excluded.saida >= chamadas.saida"
+        condicao = primeira if c in DA_PRIMEIRA else "excluded.saida >= chamadas.saida"
         mudar.append(f"{c}=CASE WHEN {condicao} THEN excluded.{c} ELSE chamadas.{c} END")
     return (f"INSERT INTO chamadas({','.join(COLS)}) VALUES({','.join(':' + c for c in COLS)}) "
             f"ON CONFLICT(chave) DO UPDATE SET {','.join(mudar)},custo=NULL")  # relida: custo de novo

@@ -1649,6 +1649,123 @@ class Esquecer(Base):
         self.assertEqual(self.consulta("SELECT titulo FROM sessoes WHERE sessao='aaaaaaaa-1111'"),
                          [("assunto segredo",)])
 
+    def test_projeto_de_uma_sessao_nao_barra_o_trabalho_dela_em_outro(self):
+        """O projeto decidido pela sessão (cliente inferido, pasta temporária) vale só onde ela estava."""
+        _, ler = self.cliente_inferido()
+        temp, s = "/x/Temp/claude/abc/scratchpad", "ffffffff-6666"
+        self.escrever(f"s/{s}.jsonl", [resposta(40, uso(), sessao=s, cwd="/w/suporte", content=ler),
+                                       resposta(41, uso(), sessao=s, cwd=temp)])
+        self.coletar()
+        plano = self.esquecer(projeto="Suporte/segredo")
+        self.assertEqual({b[0] for b in plano["blocos"]}, {"par"})
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+        self.escrever(f"s/{s}/subagents/agent-1.jsonl", [resposta(42, uso(), sessao=s, cwd=temp + "/novo")])
+        self.coletar()  # o temporário novo continua sendo do que foi esquecido
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/segredo"])
+        self.escrever(f"s/{s}/subagents/agent-2.jsonl", [resposta(43, uso(), sessao=s, cwd="/w/outro")])
+        self.coletar()  # a sessão retomada em outro projeto
+        self.assertEqual(self.cwds(), ["/w/livre", "/w/outro", "/w/segredo"])
+        esquecer.voltar(self.dados, sessao=s)
+        self.coletar()
+        self.assertIn("/w/suporte", self.cwds())
+
+    def test_projeto_de_pasta_que_so_guarda_outras_nao_barra_projeto_novo(self):
+        self.escrever("d/cccccccc-3333.jsonl", [resposta(90, uso(), sessao="cccccccc-3333", cwd="/w/dev")])
+        self.coletar()
+        self.assertEqual(self.esquecer(projeto="dev")["blocos"], [("exata", "/w/dev")])
+        self.escrever("d/dddddddd-4444.jsonl", [resposta(91, uso(), sessao="dddddddd-4444", cwd="/w/dev/novo")])
+        self.coletar()
+        self.assertIn("/w/dev/novo", self.cwds())
+        self.assertNotIn("/w/dev", self.cwds())
+        self.assertEqual(esquecer.planejar(self.dados, pasta="/w/dev")["blocos"], [("arvore", "/w/dev")])
+
+    def test_projeto_pasta_src_de_um_repositorio_leva_as_subpastas(self):
+        self.escrever("r/cccccccc-3333.jsonl", [resposta(92, uso(), sessao="cccccccc-3333", cwd="/w/proj/src")])
+        self.coletar()
+        db = coletar.abrir_base(self.dados)
+        db.execute("UPDATE pastas SET raiz='/w/proj' WHERE cwd='/w/proj/src'")
+        db.commit()
+        db.close()
+        self.assertEqual(esquecer.planejar(self.dados, projeto="proj/src")["blocos"], [("arvore", "/w/proj/src")])
+
+    def test_cliente_de_mesmo_nome_em_outra_raiz(self):
+        """Esquecer clientes/segredo: o homônimo de outra raiz continua, e não faz descobrir o esquecido."""
+        cliente, ler = self.cliente_inferido()
+        outro = self.tmp / "antigos" / "Segredo"
+        outro.mkdir(parents=True)
+        cfg = json.loads((self.dados / "config.json").read_text("utf-8"))
+        cfg["inferir_cliente"]["pastas"].append(outro.parent.as_posix())
+        (self.dados / "config.json").write_text(json.dumps(cfg), "utf-8")
+        ler_outro = [{"type": "tool_use", "name": "Read", "input": {"file_path": f"{outro.as_posix()}/a{i}.txt"}}
+                     for i in range(3)]
+        for n, conteudo in ((1, ler), (2, ler_outro)):
+            self.escrever(f"s/ffffffff-000{n}.jsonl",
+                          [resposta(40 + n, uso(), sessao=f"ffffffff-000{n}", cwd="/w/suporte", content=conteudo)])
+        self.coletar()
+        self.assertEqual(len([r for r in self.consulta("SELECT clientes FROM sessoes") if "egredo" in r[0]]), 2)
+        self.esquecer(pasta=cliente.as_posix())
+        self.reler_tudo()
+        com_nome = self.consulta("SELECT sessao FROM sessoes WHERE clientes LIKE '%egredo%'")
+        self.assertEqual(com_nome, [("ffffffff-0002",)])
+
+    def ramificada(self, original, fork, cwd_fork="/w/copia"):
+        """Como o Claude Code grava um fork: mesma chamada e mesmo horário, e a sessão de origem na linha copiada."""
+        self.escrever(f"r/{original}.jsonl", [
+            {"type": "custom-title", "sessionId": original, "customTitle": "titulo original"},
+            resposta(100, uso(), sessao=original, cwd="/w/original")])
+        self.escrever(f"r/{fork}.jsonl", [
+            {"type": "custom-title", "sessionId": fork, "customTitle": "titulo do fork"},
+            resposta(100, uso(), sessao=fork, cwd=cwd_fork, requestSessionId=original),
+            resposta(101, uso(), sessao=fork, cwd=cwd_fork)])
+
+    def so_da_ramificada(self):
+        base = self.consulta("SELECT sessao, cwd FROM chamadas WHERE cwd NOT IN ('/w/livre', '/w/segredo') ORDER BY 1")
+        return base, [t for (t,) in self.consulta("SELECT titulo FROM sessoes WHERE titulo LIKE 'titulo%'")]
+
+    ORDENS = (("11111111-aaaa", "22222222-bbbb"), ("22222222-bbbb", "11111111-aaaa"))  # quem é lido antes
+
+    def test_esquecer_original_ou_fork_nao_depende_da_ordem(self):
+        for original, fork in self.ORDENS:
+            for alvo in (original, fork):
+                with self.subTest(original_primeiro=original < fork, esquece="fork" if alvo == fork else "original"):
+                    self.tearDown()
+                    self.setUp()
+                    self.ramificada(original, fork)
+                    self.coletar()
+                    self.assertEqual(self.so_da_ramificada()[0],
+                                     sorted([(original, "/w/original"), (fork, "/w/copia")]))
+                    self.esquecer(sessao=alvo)
+                    self.reler_tudo()
+                    if alvo == fork:  # a original fica inteira
+                        esperado = [(original, "/w/original")], ["titulo original"]
+                    else:  # o trecho em comum sai também do fork, que perde o título; o que é só dele fica
+                        esperado = [(fork, "/w/copia")], []
+                    self.assertEqual(self.so_da_ramificada(), esperado)
+
+    def test_pasta_do_fork_esquecida_nao_leva_a_chamada_da_original(self):
+        for original, fork in self.ORDENS:
+            with self.subTest(original_primeiro=original < fork):
+                self.tearDown()
+                self.setUp()
+                self.esquecer(pasta="/w/segredo")
+                self.ramificada(original, fork, cwd_fork="/w/segredo/copia")
+                self.coletar()  # as duas aparecem na mesma coleta, com a pasta já bloqueada
+                self.assertEqual(self.so_da_ramificada(), ([(original, "/w/original")], ["titulo original"]))
+
+    def test_base_antiga_com_a_chamada_no_nome_do_fork_e_corrigida(self):
+        for original, fork in self.ORDENS:
+            with self.subTest(original_primeiro=original < fork):
+                self.tearDown()
+                self.setUp()
+                self.ramificada(original, fork)
+                self.coletar()
+                db = coletar.abrir_base(self.dados)
+                db.execute("UPDATE chamadas SET sessao=?, cwd='/w/copia' WHERE chave='m100|r100'", (fork,))
+                db.commit()
+                db.close()
+                self.reler_tudo()
+                self.assertEqual([s for s, _ in self.so_da_ramificada()[0]], sorted([original, fork]))
+
     def test_coletor_antigo_nao_consegue_gravar(self):
         """Uma janela aberta antes da atualização segue com o coletor 1.2.0, que não conhece os bloqueios."""
         for sql in ("INSERT OR REPLACE INTO arquivos VALUES('x',1,1,'{}',0,0,0,0)",  # os dois que ele faz

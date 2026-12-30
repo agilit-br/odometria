@@ -13,7 +13,8 @@ entre a soma dele e o custo que o próprio Claude Code gravou.
 ## Comece em 2 minutos
 
 Antes de instalar, confira o Python 3.9 ou mais novo (só a biblioteca padrão) e, no Windows, o Git Bash. Sem
-Python, a coleta não acontece, e esta versão não avisa.
+Python, a coleta não acontece. Enquanto não houver uma primeira coleta, o Claude Code avisa ao abrir a sessão
+(conferido no terminal, no Windows).
 
 Funciona onde o Claude Code roda na sua máquina: terminal, extensão do VS Code, JetBrains e aba Code do app
 Claude Desktop. Não lê o chat do claude.ai, o Claude Code na nuvem nem chamadas de API feitas por outros
@@ -169,8 +170,15 @@ pela pasta sem gastar nada, também perde o título e não entra nessa conta. El
 ficam perdem o nome de um cliente. Quando todas as pastas de uma sessão saem, o que ela fez na pasta
 temporária sai junto. A cópia de uma chamada esquecida em outra sessão também não entra.
 
+Uma sessão ramificada (*fork*) copia o histórico da original, e o trecho copiado conta como da original. Esquecer a
+original tira esse trecho das duas, e a ramificada perde o título. Esquecer a ramificada tira só o que foi feito
+nela. Limite: transcrição de versão antiga do Claude Code não diz de onde veio a cópia. Nesse caso, o trecho pode
+continuar na base no nome da outra sessão, e aí é preciso esquecer as duas.
+
 Se a pasta é de um cliente descoberto só pelos arquivos tocados, `--pasta` com ela tira o nome dele das sessões e
-não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão.
+não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão. Um cliente de mesmo
+nome em outra raiz continua sendo descoberto. As sessões dele que já não têm transcrição no disco perdem o nome, e
+duas raízes com os dois últimos nomes iguais (`a/x/clientes` e `b/x/clientes`) contam como o mesmo lugar.
 
 `--voltar` volta a registrar. O apagado só retorna se a transcrição ainda existir.
 
@@ -181,7 +189,8 @@ não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o 
 
 O que o comando não faz: apagar as transcrições do Claude Code ou mudar um CSV ou JSON já exportado. O `--projeto`
 usa o agrupamento do momento do pedido: uma pasta nova desse projeto, fora das já bloqueadas, volta a ser
-registrada. Sessões novas de um cliente descoberto pelos arquivos tocados também voltam a levar o nome dele. Com
+registrada. Se a pasta do projeto só guarda outras (a pessoal, ou nomes como `dev` e `Documents` fora de um
+repositório), sai só ela, sem as subpastas. Sessões novas de um cliente descoberto pelos arquivos tocados também voltam a levar o nome dele. Com
 `--pasta` na pasta do cliente, o nome deixa de ser atribuído; as sessões continuam registradas, com o título.
 No `--projeto`, um subprojeto se escreve como `área/subprojeto`.
 
@@ -220,7 +229,8 @@ Limites que vale saber antes de confiar:
   de skill, agente, plugin e servidor MCP e, se você ligar a inferência, os nomes de cliente. Guarda também um
   identificador sorteado da instalação, que não vem da máquina nem de você e não sai da base. Não guarda o texto
   de pedidos nem de respostas. Depois de um `esquecer`, os caminhos das transcrições passam a ser guardados só como
-  resumo criptográfico.
+  resumo criptográfico, enquanto houver bloqueio. Se todos forem tirados com `--voltar`, voltam a ser guardados por
+  extenso.
 - Por isso o painel pode revelar nome de cliente ou assunto. Confira antes de compartilhar; para mostrar a
   tela, use a demonstração.
 
@@ -305,7 +315,8 @@ python scripts/odometria.py demo
 ### Get started in 2 minutes
 
 You need Python 3.9 or newer (standard library only) and, on Windows, Git Bash. Without Python nothing is
-collected, and this version does not warn you.
+collected; until the first collection, Claude Code shows a warning when a session starts (checked in the terminal,
+on Windows).
 
 It works wherever Claude Code runs on your machine: terminal, the VS Code extension, JetBrains and the Code tab
 of the Claude Desktop app. It does not read claude.ai chat, Claude Code on the web, or API calls made by other

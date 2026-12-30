@@ -276,6 +276,9 @@ def montar(dados):
         "sessoes": lista,
         "indicadores": dict(acumulador.resultado(), ritmo=indicadores.ritmo(por_dia, hoje, meses, mensalidade)),
         "sem_preco": [r[0] for r in db.execute("SELECT DISTINCT modelo FROM chamadas WHERE custo IS NULL")],
+        # [modelo, modelo que emprestou o preço, 1.º dia com preço próprio ou None]: antes desse dia, é estimativa
+        "estimados": [[m, ", ".join(sorted(bases)), min((p["desde"] for p in precos["modelos"].get(m, [])), default=None)]
+                      for m, bases in sorted(acumulador.estimados.items())],
         "conferencia": conferencia(db),
         "erros_config": cfg["erros"] + precos["erros"],
         "cotacoes": cotacao.para_painel(dados),

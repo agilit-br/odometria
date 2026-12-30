@@ -14,7 +14,7 @@ PROJETOS = [("loja-virtual", ["", "api", "web"]), ("app-entregas", ["mobile", "b
 TITULOS = ["Corrigir cálculo de frete", "Tela de cadastro de produtos", "Testes da API de pedidos",
            "Revisar capítulo de resultados", "Migração do banco", "Publicar artigo novo",
            "Notificações no celular", "Leitura dos sensores"]
-MODELOS = [("claude-opus-5-5", 5), ("claude-sonnet-5-5", 4), ("claude-haiku-5-5", 2), ("claude-fable-5-2", 1)]
+MODELOS = [("claude-opus-5-6", 5), ("claude-sonnet-5-6", 4), ("claude-haiku-5-5", 2), ("claude-fable-5-2", 1)]
 
 
 def uso(sorte, escala=1.0):

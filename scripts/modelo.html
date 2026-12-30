@@ -157,7 +157,7 @@ h3{font-size:14px;margin:16px 0 4px}
   <nav class="trilha" id="trilha"></nav>
   <div id="aba-consumo" role="tabpanel" aria-labelledby="aba-btn-consumo">
   <section class="cartao marcador">
-    <div><div class="fraco" id="rotulo-total"></div><div class="rolos" id="rolos" role="img"></div><div class="fraco" id="faixa"></div></div>
+    <div><div class="fraco" id="rotulo-total"></div><div class="rolos" id="rolos" role="img"></div><div class="fraco" id="faixa"></div><div class="fraco" id="estimado" hidden></div></div>
     <div style="flex:1 1 380px"><h2 data-i="onde"></h2><ul class="frases" id="frases"></ul></div>
   </section>
   <div class="numeros" id="numeros"></div>
@@ -177,6 +177,7 @@ h3{font-size:14px;margin:16px 0 4px}
   </div>
   <div id="aba-ind" role="tabpanel" aria-labelledby="aba-btn-ind" hidden>
   <div class="aviso" id="ind-filtro" hidden></div>
+  <p class="fraco" id="estimado-ind" hidden></p>
   <div class="numeros" id="ind-ritmo"></div>
   <div class="fraco" id="ind-ritmo-nota" style="margin:-6px 0 16px"></div>
   <div class="grade" style="margin-top:0">
@@ -241,6 +242,7 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   velha:"A última coleta tem mais de 3 dias. Abra uma sessão do Claude Code ou rode /odometria:painel.",
   precoVelho:n=>`A tabela de preços tem ${n} dias. Atualize o plugin ou o seu precos.json antes de confiar no valor.`,
   semPreco:m=>`Modelo sem preço, fora do total: ${m}. Atualize o plugin ou o seu precos.json.`,
+  estimado:(m,b)=>`Preço estimado: ${m} ainda não está na tabela e usa o preço de ${b}. Atualize o plugin ou o seu precos.json.`,estimadoAte:(m,b,d)=>`Preço estimado: antes de ${d}, ${m} usa o preço de ${b}. Se o preço próprio já valia antes, mude o "desde" dele no precos.json.`,estimadoTotal:v=>`${v} do período com preço estimado`,
   ruins:n=>`${n} linhas de transcrição não foram entendidas. O formato pode ter mudado.`,
   temaRecusado:m=>`Seu tema foi recusado e valem as cores padrão. ${m}`,
   sem_transcricao:a=>`Nenhuma transcrição encontrada em ${a.pasta}.`,arquivo_ilegivel:a=>`${a.n} transcrições não puderam ser lidas.`,
@@ -293,6 +295,7 @@ pt:{loc:"pt-BR",lema:"rodou, ficou registrado",simulado:"dados simulados",period
   frRetencao:"Suba a retenção das transcrições da OdometrIA para 90 dias.",
   ajVelha:"A última coleta tem mais de 3 dias.",ajPrecoVelho:n=>`A tabela de preços tem ${n} dias. Atualize o plugin e reinicie o Claude Code.`,
   ajSemPreco:m=>`Modelo sem preço, fora do total: ${m}.`,frSemPreco:m=>`Acrescente ao precos.json da OdometrIA o preço do modelo ${m}, pela tabela oficial da Anthropic.`,
+  ajEstimado:(m,b)=>`Preço estimado: ${m} usa o preço de ${b}.`,
   ajRuins:n=>`${n} linhas de transcrição não foram entendidas: o formato pode ter mudado. Atualize o plugin e reinicie o Claude Code.`,
   frErro:e=>`Corrija este erro da OdometrIA: ${e}`,ajTema:"O seu tema foi recusado.",
   ajCotDesl:"A busca da cotação está desligada: a troca de moeda pede a cotação digitada.",frCotLigar:"Ligue a busca da cotação da OdometrIA.",
@@ -319,6 +322,7 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   velha:"The last collection is more than 3 days old. Open a Claude Code session or run /odometria:painel.",
   precoVelho:n=>`The price table is ${n} days old. Update the plugin or your precos.json before trusting the value.`,
   semPreco:m=>`Model with no price, left out of the total: ${m}. Update the plugin or your precos.json.`,
+  estimado:(m,b)=>`Estimated price: ${m} is not in the table yet and uses the price of ${b}. Update the plugin or your precos.json.`,estimadoAte:(m,b,d)=>`Estimated price: before ${d}, ${m} uses the price of ${b}. If its own price was already valid earlier, change its "desde" in precos.json.`,estimadoTotal:v=>`${v} of the period at an estimated price`,
   ruins:n=>`${n} transcript lines were not understood. The format may have changed.`,
   temaRecusado:m=>`Your theme was rejected, default colors apply. ${m}`,
   sem_transcricao:a=>`No transcripts found in ${a.pasta}.`,arquivo_ilegivel:a=>`${a.n} transcripts could not be read.`,
@@ -371,6 +375,7 @@ en:{loc:"en-US",lema:"if it ran, it is on record",simulado:"simulated data",peri
   frRetencao:"Raise the OdometrIA transcript retention to 90 days.",
   ajVelha:"The last collection is more than 3 days old.",ajPrecoVelho:n=>`The price table is ${n} days old. Update the plugin and restart Claude Code.`,
   ajSemPreco:m=>`Model with no price, left out of the total: ${m}.`,frSemPreco:m=>`Add the price of model ${m} to the OdometrIA precos.json, from Anthropic's official price list.`,
+  ajEstimado:(m,b)=>`Estimated price: ${m} uses the price of ${b}.`,
   ajRuins:n=>`${n} transcript lines were not understood: the format may have changed. Update the plugin and restart Claude Code.`,
   frErro:e=>`Fix this OdometrIA error: ${e}`,ajTema:"Your theme was rejected.",
   ajCotDesl:"The exchange-rate fetch is off: switching currency asks you to type the rate.",frCotLigar:"Turn on the OdometrIA exchange-rate fetch.",
@@ -662,6 +667,7 @@ function mostrarCotacao(){
   $("sugerida").hidden=!(e&&s);
 }
 function trocarMoeda(){fixos();render()}
+const precoEstimado = r => D.estimados.some(([m,,desde])=>r.modelo===m&&(!desde||r.dia<desde));
 
 // mesmo recorte (projeto, modelo...) no período anterior equivalente; mês em curso compara os mesmos dias
 function comparar(mes){
@@ -697,6 +703,9 @@ function render(){
   const lido=soma(rows,r=>r.lido), ent=soma(rows,r=>r.ent+r.escr+r.lido);
   const ds=dias(rows), meses=new Set(rows.map(r=>r.dia.slice(0,7))).size, usados=new Set(rows.map(r=>r.dia)).size;
   const lista=sessoesDe(mes);
+  // os indicadores ignoram os filtros, então a marca deles soma o período inteiro
+  for(const [id,rs] of [["estimado",rows],["estimado-ind",base]]){const est=soma(rs.filter(precoEstimado),r=>r.usd);
+    $(id).hidden=!est;$(id).textContent=est?t.estimadoTotal(dinheiro(est)):""}
   $("rotulo-total").textContent=t.total+(mes?rotuloMes(mes):"");
   rolos(total);
   $("faixa").textContent=ds.length?t.faixa(diaMes(ds[0]),diaMes(ds[ds.length-1])):"";
@@ -861,6 +870,8 @@ function diagnostico(){
   if(g.retencao<90)problemas.push([t.ajRetencao(num(g.retencao)),t.frRetencao]);
   if(c&&!D.demo&&idade(c.ts)>3)problemas.push([t.ajVelha,"/odometria:painel"]);
   if(idade(D.precos_lidos)>60)problemas.push([t.ajPrecoVelho(num(idade(D.precos_lidos))),ATUALIZAR]);
+  // com preço próprio a partir de uma data não há preço a acrescentar: o aviso do topo basta
+  D.estimados.forEach(([m,b,desde])=>{if(!desde)problemas.push([t.ajEstimado(m,b),t.frSemPreco(m)])});
   D.sem_preco.forEach(m=>problemas.push([t.ajSemPreco(m),t.frSemPreco(m)]));
   if(c&&c.linhas_ruins)problemas.push([t.ajRuins(num(c.linhas_ruins)),ATUALIZAR]);
   g.erros_config.concat(g.erros_precos).forEach(e=>problemas.push([e,t.frErro(e)]));
@@ -895,6 +906,7 @@ function fixos(){
     if(c.linhas_ruins)avisar(t.ruins(c.linhas_ruins));
   }
   if(idade(D.precos_lidos)>60)avisar(t.precoVelho(idade(D.precos_lidos)));
+  D.estimados.forEach(([m,b,desde])=>avisar(desde?t.estimadoAte(m,b,dataLonga(desde)):t.estimado(m,b)));
   if(D.sem_preco.length)avisar(t.semPreco(D.sem_preco.join(", ")));
   D.erros_config.forEach(avisar);
   if(D.erros_tema.length)avisar(t.temaRecusado(D.erros_tema.slice(0,3).join("; ")));

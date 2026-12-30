@@ -121,7 +121,8 @@ A aba **Indicadores** segue o mesmo filtro de período e traz cinco números:
   entrada veio do cache. O painel guarda as 50 sessões mais caras de cada mês, com as partes delas em todos os
   meses.
 
-Chamada de modelo sem preço fica fora do cache e da troca, e a aba diz quantas ficaram de fora.
+Chamada de modelo sem preço fica fora do cache e da troca, e a aba diz quantas ficaram de fora. Chamada com preço
+estimado entra na conta (veja os limites em *O que o número é*).
 
 ![Aba Indicadores com dados simulados](docs/painel-indicadores.png)
 
@@ -160,6 +161,10 @@ Limites que vale saber antes de confiar:
 - O que a limpeza apagou antes da primeira coleta não volta. Os meses afetados aparecem como incompletos.
 - Os preços vêm de uma tabela no plugin ([scripts/precos.json](scripts/precos.json)), com a data de leitura.
   Depois de 60 dias o painel avisa. Um `precos.json` na pasta de dados vence o do plugin.
+- Modelo que ainda não está na tabela usa, como estimativa, o preço do modelo anterior da mesma família (um Opus
+  novo usa o do Opus anterior). O painel avisa, diz de qual modelo veio o preço e mostra quanto do total é estimado.
+  O valor certo pode ser maior ou menor. Na exportação, a chamada estimada sai sem marca. Sem modelo anterior na
+  tabela, a chamada fica fora do total, com aviso.
 - O formato das transcrições não é uma interface pública e pode mudar. O painel avisa quando deixa de
   entender linhas.
 

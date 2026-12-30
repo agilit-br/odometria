@@ -33,6 +33,8 @@ Para a demonstração (dados inventados, bom para mostrar a tela a outra pessoa)
 ## Ao explicar o número
 
 - É o preço de API do que foi usado. Não é a fatura, e quem tem assinatura não paga esse valor.
+- Se o painel avisar "Preço estimado", diga: o modelo não tem preço próprio (ou não tinha antes da data do aviso), e o
+  valor usa o preço do modelo anterior da mesma família.
 - Só conta o que está nas transcrições desta máquina. O cartão de conferência no painel mostra a distância
   para o contador do próprio Claude Code.
 - A base e o painel têm nomes de pasta e títulos de sessão. Avise antes de a pessoa compartilhar o arquivo.
@@ -74,7 +76,8 @@ A aba **Diagnóstico** do painel sugere pedidos para a pessoa colar aqui. Cada u
   à pessoa e corrija preservando as outras chaves e regras.
 - "Acrescente ao precos.json da OdometrIA o preço do modelo …": confira o preço na página do campo `fonte` de
   `${CLAUDE_PLUGIN_ROOT}/scripts/precos.json` e grave no `precos.json` da pasta de dados só a vigência nova. Ela
-  se junta às do plugin pela data `desde`.
+  se junta às do plugin pela data `desde`. No 1.º preço de um modelo, use `"desde": "2000-01-01"`, como a tabela do
+  plugin: com a data de hoje, o uso anterior continuaria estimado. Se o preço mudou, use a data da mudança.
 - "Agrupe o painel da OdometrIA por cliente": siga `references/agrupamento.md`.
 - O comando de atualizar o plugin (`claude plugin marketplace update odometria && claude plugin update
   odometria@odometria`) vai no terminal. Depois, o Claude Code precisa ser reiniciado para carregar a versão nova.

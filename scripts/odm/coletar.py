@@ -36,7 +36,10 @@ COLS = ("chave ts dia sessao cwd modelo origem entrada saida cache_lido cache_5m
         "buscas velocidade geo skill agente plugin mcp").split()
 DA_PRIMEIRA = ("ts", "dia", "sessao", "cwd")  # vêm da cópia mais antiga; o resto, da de maior saída
 VERSAO_LEITOR = "1"  # mudar força a releitura de todos os arquivos
-VERSAO_CUSTO = "1"  # mudar a fórmula de custo() força o recálculo da base inteira
+VERSAO_CUSTO = "2"  # mudar a fórmula de custo() força o recálculo da base inteira
+
+
+RE_FAMILIA = re.compile(r"^claude-(fable|mythos|opus|sonnet|haiku)-(\d{1,2})(?:-(\d{1,2}))?$")
 
 
 def normalizar_modelo(m):
@@ -68,13 +71,33 @@ def tokens(u):
 def custo(precos, modelo, dia, ent, sai, lido, c5, c1, buscas, velocidade, geo):
     if modelo == "<synthetic>":
         return 0.0
-    return custo_com(precos, vigente(precos, modelo, dia), ent, sai, lido, c5, c1, buscas, velocidade, geo)
+    return custo_com(precos, preco_do_dia(precos, modelo, dia)[0], ent, sai, lido, c5, c1, buscas, velocidade, geo)
 
 
 def vigente(precos, modelo, dia):
     """A linha de preço do modelo em vigor no dia, ou None."""
     vigencias = [p for p in precos["modelos"].get(modelo, []) if p["desde"] <= dia]
     return max(vigencias, key=lambda x: x["desde"]) if vigencias else None
+
+
+def preco_do_dia(precos, modelo, dia):
+    """(linha de preço, modelo que emprestou o preço). O segundo é None quando o preço é do próprio modelo.
+
+    Modelo novo sem preço na tabela usa, como estimativa, o do modelo anterior mais próximo da mesma família.
+    Nunca o de um mais novo: um modelo antigo pode ter custado bem mais. Sem anterior, fica sem preço.
+    """
+    linha = vigente(precos, modelo, dia)
+    alvo = RE_FAMILIA.match(modelo or "")
+    if linha or not alvo:
+        return linha, None
+    versao = lambda r: (int(r.group(2)), int(r.group(3) or 0))
+    anteriores = [(versao(r), m) for m in precos["modelos"] for r in [RE_FAMILIA.match(m)]
+                  if r and r.group(1) == alvo.group(1) and versao(r) < versao(alvo)]
+    for _, m in sorted(anteriores, reverse=True):
+        linha = vigente(precos, m, dia)
+        if linha:
+            return linha, m
+    return None, None
 
 
 def custo_com(precos, p, ent, sai, lido, c5, c1, buscas, velocidade, geo):

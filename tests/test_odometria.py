@@ -644,6 +644,19 @@ class Diagnostico(Base):
         self.assertEqual(json.loads(d["coleta"]["alertas"]), [])
         self.assertEqual(d["diagnostico"]["retencao"], 30)  # nem a retenção real da máquina
 
+    def test_demonstracao_tem_os_quatro_estados_em_qualquer_dia_do_ano(self):
+        # 29/12/2026: a lacuna ia de 28/10 a 01/11, marcava dois meses e nenhum ficava completo
+        dt = __import__("datetime")
+        for n in range(4 * 366):
+            hoje = dt.date(2026, 12, 1) + dt.timedelta(days=n)
+            for atraso in range(7):  # a 1.ª chamada inventada nem sempre cai no 1.º dia da janela
+                inicio = hoje - dt.timedelta(days=demo.DIAS - atraso)
+                meses = {(inicio + dt.timedelta(days=i)).isoformat()[:7] for i in range((hoje - inicio).days + 1)}
+                cobertura = (inicio + dt.timedelta(days=3)).isoformat()
+                estados = painel.estados_dos_meses(meses, cobertura, [demo.lacuna(hoje)], hoje)
+                self.assertEqual({x["estado"] for x in estados.values()},
+                                 {"pode_faltar", "lacuna", "completo", "em_curso"}, (hoje, atraso))
+
     def test_precos_do_usuario_se_juntam_aos_do_plugin(self):
         nova = {"desde": "2026-12-05", "input": 100, "output": 100, "cw5": 100, "cw1h": 100, "read": 100}
         (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-5": [nova]}}), "utf-8")
@@ -890,6 +903,86 @@ def chaves_dos_textos(html):
     return chaves
 
 
+class PrecoEstimado(Base):
+    """Modelo novo, ainda fora da tabela, usa o preço do anterior da mesma família e aparece como estimado."""
+    DIA = "2026-12-01"
+
+    def tabela(self, **modelos):
+        """{modelo: preço de entrada ou lista de (desde, preço)}"""
+        linha = lambda desde, v: {"desde": desde, "input": v, "output": v, "cw5": v, "cw1h": v, "read": v}
+        return {"modelos": {m.replace("_", "-"): [linha(*x) for x in (v if isinstance(v, list) else [("2000-01-01", v)])]
+                            for m, v in modelos.items()}}
+
+    def emprestou(self, precos, modelo, dia=DIA):
+        linha, de = coletar.preco_do_dia(precos, modelo, dia)
+        return (linha or {}).get("input"), de
+
+    def test_opus_e_sonnet_5_6_tem_preco_proprio(self):
+        for modelo in ("claude-opus-5-6", "claude-sonnet-5-6"):
+            linha, de = coletar.preco_do_dia(PRECOS, modelo, self.DIA)
+            self.assertIsNotNone(linha)
+            self.assertIsNone(de)
+
+    def test_usa_o_anterior_mais_proximo_da_mesma_familia(self):
+        p = self.tabela(claude_opus_4_8=1, claude_opus_5=2, claude_opus_5_5=3, claude_opus_7=9, claude_sonnet_5_9=8)
+        self.assertEqual(self.emprestou(p, "claude-opus-6"), (3, "claude-opus-5-5"))
+        self.assertEqual(self.emprestou(p, "claude-opus-5-10"), (3, "claude-opus-5-5"))  # 10 > 5: compara número
+        self.assertEqual(self.emprestou(p, "claude-opus-5-1"), (2, "claude-opus-5"))
+        self.assertEqual(self.emprestou(p, "claude-opus-5-5"), (3, None))
+
+    def test_nunca_usa_um_mais_novo_nem_outra_familia(self):
+        p = self.tabela(claude_opus_4_5=5, claude_sonnet_5=2)
+        for modelo in ("claude-opus-4-1", "claude-haiku-9", "claude-novo-9", "outro", "", None):
+            self.assertEqual(self.emprestou(p, modelo), (None, None), modelo)
+
+    def test_anterior_sem_preco_no_dia_passa_para_o_seguinte(self):
+        p = self.tabela(claude_opus_5=2, claude_opus_5_5=[("2027-01-01", 3)])
+        self.assertEqual(self.emprestou(p, "claude-opus-6"), (2, "claude-opus-5"))
+
+    def test_painel_soma_o_estimado_e_diz_de_onde_veio(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), modelo="claude-opus-5-9"), resposta(2, uso(), modelo="claude-opus-5-6")])
+        self.coletar()
+        estimado, certo = [x[0] for x in self.consulta("SELECT custo FROM chamadas ORDER BY chave")]
+        self.assertEqual(estimado, certo)
+        r = painel.montar(self.dados)
+        self.assertEqual(r["sem_preco"], [])
+        self.assertEqual(r["estimados"], [["claude-opus-5-9", "claude-opus-5-6", None]])
+        self.assertEqual(r["indicadores"]["sem_preco"], {})
+        self.assertAlmostEqual(r["indicadores"]["cache"]["2026-12"][1], estimado + certo, places=4)
+
+    def test_preco_proprio_do_usuario_vence_a_partir_da_data(self):
+        novo = {"desde": "2026-12-05", "input": 50, "output": 50, "cw5": 50, "cw1h": 50, "read": 50}
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-9": [novo]}}), "utf-8")
+        self.escrever("p/s.jsonl", [resposta(1, uso(), modelo="claude-opus-5-9"),
+                                    resposta(2, uso(), modelo="claude-opus-5-9", ts="2026-12-06T10:00:00Z")])
+        self.coletar()
+        antes, depois = [x[0] for x in self.consulta("SELECT custo FROM chamadas ORDER BY chave")]
+        self.assertGreater(antes, 0)
+        self.assertGreater(depois, antes)
+        r = painel.montar(self.dados)
+        self.assertEqual(r["estimados"], [["claude-opus-5-9", "claude-opus-5-6", "2026-12-05"]])
+
+    def test_pagina_usa_a_data_do_preco_proprio_no_aviso_e_no_diagnostico(self):
+        html = (comum.SCRIPTS / "modelo.html").read_text("utf-8")
+        self.assertIn("avisar(desde?t.estimadoAte(m,b,dataLonga(desde)):t.estimado(m,b))", html)
+        self.assertIn("if(!desde)problemas.push([t.ajEstimado(m,b),t.frSemPreco(m)])", html)
+
+    def test_so_com_preco_proprio_nada_e_estimado(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso())])
+        self.coletar()
+        self.assertEqual(painel.montar(self.dados)["estimados"], [])
+
+    def test_estimativa_vira_preco_certo_quando_a_tabela_chega(self):
+        self.escrever("p/s.jsonl", [resposta(1, uso(), modelo="claude-opus-5-9")])
+        self.coletar()
+        antes = self.consulta("SELECT custo FROM chamadas")[0][0]
+        certo = [dict(PRECOS["modelos"]["claude-opus-5-6"][0], input=40, output=200)]
+        (self.dados / "precos.json").write_text(json.dumps({"modelos": {"claude-opus-5-9": certo}}), "utf-8")
+        self.coletar()
+        self.assertGreater(self.consulta("SELECT custo FROM chamadas")[0][0], antes)
+        self.assertEqual(painel.montar(self.dados)["estimados"], [])
+
+
 class Contrato(Base):
     def setUp(self):
         super().setUp()
@@ -938,17 +1031,17 @@ class Indicadores(Base):
 
     def test_destinos_sao_o_modelo_mais_novo_de_cada_familia(self):
         self.assertEqual(indicadores.destinos(PRECOS),
-                         ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"])
+                         ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"])
 
     def test_trocar_para_o_proprio_modelo_da_o_custo_real(self):
-        r = self.montar([resposta(1, uso(), ts="2026-12-01T10:00:00Z"),
-                         resposta(2, uso(5, 50, 300000, 2000), ts="2026-12-01T11:00:00Z"),  # contexto longo
-                         resposta(3, uso(), modelo="claude-sonnet-5-5", ts="2026-12-01T12:00:00Z", isSidechain=True)])
+        r = self.montar([resposta(1, uso(), modelo="claude-opus-5-6", ts="2026-12-01T10:00:00Z"),
+                         resposta(2, uso(5, 50, 300000, 2000), modelo="claude-opus-5-6", ts="2026-12-01T11:00:00Z"),  # contexto longo
+                         resposta(3, uso(), modelo="claude-sonnet-5-6", ts="2026-12-01T12:00:00Z", isSidechain=True)])
         real = sum(x[0] for x in self.consulta("SELECT custo FROM chamadas"))
         troca = r["indicadores"]["troca"]
         mesmo = [x for x in troca if x[2] == x[3]]
         self.assertEqual({(x[1], x[2]) for x in mesmo},
-                         {("principal", "claude-opus-5-5"), ("sub", "claude-sonnet-5-5")})
+                         {("principal", "claude-opus-5-6"), ("sub", "claude-sonnet-5-6")})
         for x in mesmo:
             self.assertAlmostEqual(x[4], x[5], places=9)
         self.assertAlmostEqual(sum(x[5] for x in mesmo), real, places=4)

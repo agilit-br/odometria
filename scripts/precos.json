@@ -1,6 +1,6 @@
 {
   "fonte": "https://platform.claude.com/docs/en/about-claude/pricing",
-  "lido_em": "2026-12-07",
+  "lido_em": "2026-12-29",
   "unidade": "US$ por milhão de tokens",
   "web_search_por_mil": 10,
   "multiplicador_geo_us": 1.1,
@@ -73,6 +73,20 @@
         "output": 50
       }
     ],
+    "claude-opus-5-6": [
+      {
+        "desde": "2000-01-01",
+        "input": 4,
+        "cw5": 5,
+        "cw1h": 8,
+        "read": 0.2,
+        "output": 20,
+        "fast": {
+          "input": 8,
+          "output": 40
+        }
+      }
+    ],
     "claude-opus-5-5": [
       {
         "desde": "2000-01-01",
@@ -139,6 +153,16 @@
         "cw1h": 10,
         "read": 0.5,
         "output": 25
+      }
+    ],
+    "claude-sonnet-5-6": [
+      {
+        "desde": "2000-01-01",
+        "input": 2,
+        "cw5": 2.5,
+        "cw1h": 4,
+        "read": 0.1,
+        "output": 10
       }
     ],
     "claude-sonnet-5-5": [

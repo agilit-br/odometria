@@ -60,7 +60,15 @@ class Acumulador:
         self.troca = defaultdict(lambda: [0.0, 0.0, 0, 0])  # (mes, grupo, origem, destino) -> [real, destino, n, fora]
         self.horas = defaultdict(lambda: [0.0, 0])  # (mes, dia da semana, hora) -> [usd, n]
         self.sem_preco = Counter()  # mes -> chamadas sem preço (fora do cache e da troca)
+        self.estimados = defaultdict(set)  # modelo -> modelos que emprestaram o preço
         self._vigente = {}
+        self._do_dia = {}
+
+    def preco_do_dia(self, modelo, dia):
+        chave = (modelo, dia)
+        if chave not in self._do_dia:
+            self._do_dia[chave] = coletar.preco_do_dia(self.precos, modelo, dia)
+        return self._do_dia[chave]
 
     def vigente(self, modelo, dia):
         chave = (modelo, dia)
@@ -78,16 +86,20 @@ class Acumulador:
             self.sem_preco[mes] += 1
             return
 
-        def preco(m, e, l, w5, w1):
-            return coletar.custo_com(self.precos, self.vigente(m, dia), e, sai, l, w5, w1, buscas, velocidade, geo)
+        linha, emprestou = self.preco_do_dia(modelo, dia)
+        if emprestou:
+            self.estimados[modelo].add(emprestou)
 
-        real = preco(modelo, ent, lido, c5, c1)
+        def preco(p, e, l, w5, w1):
+            return coletar.custo_com(self.precos, p, e, sai, l, w5, w1, buscas, velocidade, geo)
+
+        real = preco(linha, ent, lido, c5, c1)
         if real is None:  # preço gravado de uma tabela que não está mais aqui
             self.sem_preco[mes] += 1
             return
         # a soma da entrada é a mesma nas três contas, então a faixa de contexto longo também é
-        so_escrita = preco(modelo, ent + lido, 0, c5, c1)  # cache lido cobrado como entrada normal
-        sem = preco(modelo, ent + lido + c5 + c1, 0, 0, 0)  # nada de cache
+        so_escrita = preco(linha, ent + lido, 0, c5, c1)  # cache lido cobrado como entrada normal
+        sem = preco(linha, ent + lido + c5 + c1, 0, 0, 0)  # nada de cache
         c = self.cache[mes]
         c[0] += sem
         c[1] += real
@@ -95,7 +107,8 @@ class Acumulador:
         c[3] += so_escrita - sem
         grupo = GRUPO.get(origem, "sub")
         for destino in self.destinos:
-            v = preco(destino, ent, lido, c5, c1)
+            # o destino só entra com preço próprio no dia: simular sobre uma estimativa somaria dois palpites
+            v = preco(self.vigente(destino, dia), ent, lido, c5, c1)
             t = self.troca[(mes, grupo, modelo, destino)]
             if v is None:
                 t[3] += 1

@@ -166,14 +166,16 @@ esquecido, sem o nome nem o caminho, para a coleta não trazer de volta. Quem te
 caminho que já conhece está entre os esquecidos. Uma sessão que passou pela pasta
 esquecida e por outras perde o título e a comparação com o contador nativo; as chamadas das outras pastas ficam.
 A prévia conta as sessões com chamadas a apagar. Uma sessão que só tem cópia dessas chamadas, ou que passou
-pela pasta sem gastar nada, também perde o título e não entra nessa conta. Ela diz também quantas das sessões que
+pela pasta sem gastar nada, também perde o título e não entra nessa conta. Isso depende da transcrição dela: se já
+saiu do disco, o título fica, e é preciso esquecer essa sessão também. A prévia diz também quantas das sessões que
 ficam perdem o nome de um cliente. Quando todas as pastas de uma sessão saem, o que ela fez na pasta
 temporária sai junto. A cópia de uma chamada esquecida em outra sessão também não entra.
 
 Uma sessão ramificada (*fork*) copia o histórico da original, e o trecho copiado conta como da original. Esquecer a
 original tira esse trecho das duas, e a ramificada perde o título. Esquecer a ramificada tira só o que foi feito
-nela. Limite: transcrição de versão antiga do Claude Code não diz de onde veio a cópia. Nesse caso, o trecho pode
-continuar na base no nome da outra sessão, e aí é preciso esquecer as duas.
+nela. Limite: a cópia feita por versão antiga do Claude Code não diz de onde veio (a 2.1.311 não diz; a 2.1.332 já
+diz). Nesse caso, o trecho fica no nome da sessão que foi lida primeiro: esquecer essa tira o trecho das duas, e a
+outra perde o título; esquecer a outra deixa o trecho na base.
 
 Se a pasta é de um cliente descoberto só pelos arquivos tocados, `--pasta` com ela tira o nome dele das sessões e
 não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão. Um cliente de mesmo

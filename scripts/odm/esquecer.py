@@ -42,6 +42,8 @@ def _achar_sessao(db, texto):
     titulos = dict(db.execute("SELECT sessao, titulo FROM sessoes"))
     todas = set(titulos) | {r[0] for r in db.execute("SELECT DISTINCT sessao FROM chamadas")}
     todas.discard(None)
+    if not texto:  # casaria com qualquer sessão sem título
+        raise Recusa("Informe a sessão.")
     achadas = [s for s in todas if s == texto]
     if not achadas and len(texto) >= 8:
         achadas = [s for s in todas if s.startswith(texto)]
@@ -68,7 +70,8 @@ def _do_projeto(db, cfg, nome, pares):
         raise Recusa(f"Não achei o projeto {nome!r}. Na base há:\n" + "\n".join(nomes))
     blocos = set()
     for sessao, cwd in achados:
-        if classes[(sessao, cwd)][2] or not cwd or painel.RE_TEMPORARIO.search(cwd):
+        # inclui a pasta que uma regra da pessoa entrega à sessão ("area": "@sessao"): outras sessões passam por ela
+        if classes[(sessao, cwd)][2] or not cwd or projeto(None, cwd)[0] == "@temporario":
             # quem decide o projeto aqui é a sessão, mas só nesta pasta: retomada em outro projeto, ela conta lá
             blocos.add(("par", f"{sessao}|{coletar.chave_pasta(cwd or '')}"))
             continue
@@ -160,9 +163,9 @@ def apagar(dados, blocos):
             atingidos = [p for p in pares if bloqueio.motivo(*p)]
             sessoes = {s for s, _ in atingidos} | {v for t, v in blocos if t == "sessao"}
             for sessao, cwd in atingidos:  # o resumo de cada chamada, para a cópia dela não voltar
-                motivo = bloqueio.motivo(sessao, cwd)
-                coletar.guardar_marcas(db, [bloqueio.marca(f"chamada:{motivo}", r[0]) for r in db.execute(
-                    "SELECT chave FROM chamadas WHERE sessao IS ? AND cwd IS ?", (sessao, cwd))])
+                motivos = bloqueio.motivos(sessao, cwd)
+                coletar.guardar_marcas(db, [bloqueio.marca(f"chamada:{m}", r[0]) for r in db.execute(
+                    "SELECT chave FROM chamadas WHERE sessao IS ? AND cwd IS ?", (sessao, cwd)) for m in motivos])
             db.executemany("DELETE FROM chamadas WHERE sessao IS ? AND cwd IS ?", atingidos)
             for s in sessoes:
                 db.execute("DELETE FROM custo_claude WHERE sessao=?", (s,))

@@ -158,6 +158,9 @@ def rodar_esquecer(a):
         sys.exit("--tudo só vale junto com --voltar.")
     if not (dados / "consumo.db").exists():
         sys.exit("Ainda não há base: rode atualizar antes.")
+    print("Atualizando a base antes de calcular.", flush=True)  # a prévia de uma base velha contaria errado
+    if coletar.coletar() is None:
+        sys.exit(ocupada)
     try:
         plano = esquecer.planejar(dados, a.pasta, a.sessao, a.projeto)
     except esquecer.Recusa as e:
@@ -168,7 +171,7 @@ def rodar_esquecer(a):
     if plano["sessoes"]:
         print(f"{plano['sessoes']} sessão(ões) perdem o título e a comparação com o contador nativo, inteiras.")
         print("Uma sessão que tenha cópia dessas chamadas, ou que passou por ali sem gastar, também perde, "
-              "e não entra nessa conta.")
+              "e não entra nessa conta. Se a transcrição dela já saiu do disco, o título dela fica.")
     for nome, n in plano["clientes"]:
         print(f"{n} sessão(ões) que ficam na base perdem o nome do cliente {nome}.")
     print("Passam a não ser registradas:")

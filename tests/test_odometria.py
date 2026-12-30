@@ -1766,6 +1766,93 @@ class Esquecer(Base):
                 self.reler_tudo()
                 self.assertEqual([s for s, _ in self.so_da_ramificada()[0]], sorted([original, fork]))
 
+    def sem_a_marca(self, original, fork):
+        """Cópia de versão antiga do Claude Code: não diz de que sessão veio."""
+        self.ramificada(original, fork)
+        p = self.projetos / f"r/{fork}.jsonl"
+        linhas = [json.loads(x) for x in p.read_text("utf-8").splitlines()]
+        self.escrever(f"r/{fork}.jsonl", [{k: v for k, v in x.items() if k != "requestSessionId"} for x in linhas])
+
+    def test_copia_sem_origem_nao_toma_a_chamada(self):
+        for original, fork in self.ORDENS:
+            for sem_original in (False, True):
+                with self.subTest(original_primeiro=original < fork, transcricao_apagada=sem_original):
+                    self.tearDown()
+                    self.setUp()
+                    self.sem_a_marca(original, fork)
+                    copia = self.projetos / f"r/{fork}.jsonl"
+                    guardada = copia.read_text("utf-8")
+                    copia.unlink()
+                    self.coletar()  # a original entra antes, como no uso real
+                    copia.write_text(guardada, "utf-8")
+                    if sem_original:
+                        (self.projetos / f"r/{original}.jsonl").unlink()
+                    self.reler_tudo()  # a releitura da atualização
+                    self.assertEqual(self.so_da_ramificada()[0],
+                                     sorted([(original, "/w/original"), (fork, "/w/copia")]))
+                    self.esquecer(sessao=fork)
+                    self.reler_tudo()
+                    self.assertEqual(self.so_da_ramificada(), ([(original, "/w/original")], ["titulo original"]))
+
+    def test_projeto_com_regra_de_sessao_nao_leva_as_outras_sessoes(self):
+        regra = {"padrao": "/rascunho", "area": "@sessao"}
+        (self.dados / "config.json").write_text(json.dumps({"regras": [regra]}), "utf-8")
+        for n, s, projeto in ((110, "cccccccc-3333", "p"), (120, "dddddddd-4444", "q")):
+            self.escrever(f"{projeto}/{s}.jsonl", [resposta(n, uso(), sessao=s, cwd=f"/w/{projeto}"),
+                                                   resposta(n + 1, uso(), sessao=s, cwd="/rascunho")])
+        self.coletar()
+        self.esquecer(projeto="p")
+        self.assertEqual(self.consulta("SELECT sessao FROM chamadas WHERE cwd='/rascunho'"), [("dddddddd-4444",)])
+
+    def test_id_com_meio_emoji_nao_para_a_coleta(self):
+        self.esquecer(pasta="/w/segredo")
+        linha = resposta(130, uso(), sessao="aaaaaaaa-1111", cwd="/w/segredo")
+        linha["message"]["id"] = "\ud83d"
+        self.escrever("w-segredo/aaaaaaaa-1111/subagents/agent-1.jsonl", [linha])
+        self.assertIsNotNone(self.coletar())
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_sessao_vazia_e_recusada(self):
+        self.assertEqual(len(self.consulta("SELECT 1 FROM sessoes")), 1)
+        db = coletar.abrir_base(self.dados)
+        db.execute("DELETE FROM sessoes")  # sobra uma só sessão, sem título: o vazio a escolheria
+        db.execute("DELETE FROM chamadas WHERE cwd='/w/livre'")
+        db.commit()
+        db.close()
+        for vazio in ("", "  "):
+            with self.assertRaises(esquecer.Recusa):
+                esquecer.planejar(self.dados, sessao=vazio)
+
+    def test_voltar_a_sessao_nao_libera_a_copia_do_que_a_pasta_ainda_cobre(self):
+        self.esquecer(sessao="aaaaaaaa-1111")
+        self.esquecer(pasta="/w/segredo")
+        self.alvo.unlink()
+        esquecer.voltar(self.dados, sessao="aaaaaaaa-1111")
+        self.escrever("w-livre/cccccccc-3333.jsonl", [resposta(1, uso(), sessao="cccccccc-3333", cwd="/w/livre")])
+        self.coletar()
+        self.assertEqual(self.cwds(), ["/w/livre"])
+
+    def test_cliente_sai_mesmo_com_a_raiz_fora_do_ar(self):
+        cliente, ler = self.cliente_inferido()
+        self.escrever("s/ffffffff-6666.jsonl",
+                      [resposta(40, uso(), sessao="ffffffff-6666", cwd="/w/suporte", content=ler)])
+        self.coletar()
+        cliente.parent.rename(self.tmp / "desconectado")
+        self.assertEqual(self.esquecer(pasta=cliente.as_posix())["clientes"], [("segredo", 1)])
+        self.assertEqual(self.clientes(), [])
+
+    def test_linha_de_comando_coleta_antes_da_previa(self):
+        import subprocess
+        (self.tmp / "claude").mkdir()
+        self.escrever("n/cccccccc-3333.jsonl", [resposta(140, uso(), sessao="cccccccc-3333", cwd="/w/segredo")])
+        shutil.copytree(self.projetos, self.tmp / "claude" / "projects")
+        rodar = lambda: subprocess.run([sys.executable, str(comum.SCRIPTS / "odometria.py"), "esquecer", "--pasta",
+                                        "/w/segredo"], capture_output=True, text=True, encoding="utf-8",
+                                       env=dict(os.environ))
+        self.assertIn("Chamadas a apagar: 2, de 2", rodar().stdout)
+        (self.dados / "coleta.lock").write_text("")
+        self.assertNotEqual(rodar().returncode, 0)
+
     def test_coletor_antigo_nao_consegue_gravar(self):
         """Uma janela aberta antes da atualização segue com o coletor 1.2.0, que não conhece os bloqueios."""
         for sql in ("INSERT OR REPLACE INTO arquivos VALUES('x',1,1,'{}',0,0,0,0)",  # os dois que ele faz

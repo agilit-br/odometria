@@ -143,9 +143,9 @@ class Inferencia:
         for pasta in pastas if isinstance(pastas, list) else []:
             try:
                 pasta = Path(str(pasta)).expanduser()
+                self.raizes.append(pasta.as_posix().rstrip("/"))  # o esquecer usa mesmo com o disco desconectado
                 if not pasta.is_dir():
                     continue
-                self.raizes.append(pasta.as_posix().rstrip("/"))
                 for d in pasta.iterdir():
                     if d.is_dir() and not d.name.startswith(("_", ".")):
                         if not (bloqueio and bloqueio.pasta(d.as_posix())):  # cliente esquecido não é inferido
@@ -232,16 +232,18 @@ class Bloqueios:
             partes = chave_pasta(cwd or "").split("/")
             alvos = [("exata", "/".join(partes))]
             alvos += [("arvore", "/".join(partes[:i])) for i in range(1, len(partes) + 1)]
-            self._pastas[cwd] = next((m[1] for m in (self.marca(*a) for a in alvos) if m in self.marcas),
-                                     None) if cwd else None
+            self._pastas[cwd] = [m[1] for m in (self.marca(*a) for a in alvos) if m in self.marcas] if cwd else []
         return self._pastas[cwd]
 
-    def motivo(self, sessao, cwd):
-        """O pedido que cobre a chamada (o resumo dele), ou None."""
+    def motivos(self, sessao, cwd):
+        """Os pedidos que cobrem a chamada (o resumo de cada um). Tirar um não libera o que outro ainda cobre."""
         pedidos = [self.marca("sessao", sessao), self.marca("par", f"{sessao}|{chave_pasta(cwd or '')}")]
         if cwd and RE_TEMPORARIO.search(cwd):
             pedidos.append(self.marca("temp", sessao))
-        return next((m[1] for m in pedidos if m in self.marcas), None) or self.pasta(cwd)
+        return [m[1] for m in pedidos if m in self.marcas] + self.pasta(cwd)
+
+    def motivo(self, sessao, cwd):
+        return next(iter(self.motivos(sessao, cwd)), None)
 
     def esquecida(self, chave):
         return self.marca("chamada", chave)[1] in self.chaves
@@ -294,10 +296,10 @@ def aprender(db, bloqueio, lidas):
     novas_marcas = set()
     for c in chamadas:
         # a cópia está na pasta da ramificada: só a original diz se a chamada é de uma pasta esquecida
-        motivo = bloqueio.motivo(c["sessao"], "" if c["copiada"] else c["cwd"])
+        motivos = bloqueio.motivos(c["sessao"], "" if c["copiada"] else c["cwd"])
         # a chamada que a base ainda tem é de outra sessão (o fork copia a original): não é o esquecido
-        if motivo and not db.execute("SELECT 1 FROM chamadas WHERE chave=?", (c["chave"],)).fetchone():
-            novas_marcas.add(bloqueio.marca(f"chamada:{motivo}", c["chave"]))
+        if motivos and not db.execute("SELECT 1 FROM chamadas WHERE chave=?", (c["chave"],)).fetchone():
+            novas_marcas |= {bloqueio.marca(f"chamada:{m}", c["chave"]) for m in motivos}
     bloqueio.chaves |= {m for _, m in novas_marcas}
     tocadas |= {c["copiada"] or c["sessao"] for c in chamadas if bloqueio.esquecida(c["chave"])}
     novas_marcas |= {bloqueio.marca("tocada", s) for s in tocadas}
@@ -352,7 +354,7 @@ def ler_arquivo(arq, inferencia, de_subagente):
                 if not u or not d.get("timestamp"):
                     sem_uso += 1
                     continue
-                base = f'{msg.get("id") or d.get("uuid")}|{d.get("requestId") or ""}'
+                base = limpo(f'{msg.get("id") or d.get("uuid")}|{d.get("requestId") or ""}')
                 iteracoes = u.get("iterations") or []
                 topo = tokens(u)
                 msgs = [tokens(it) for it in iteracoes if it.get("type") == "message"]
@@ -465,10 +467,11 @@ def meta(db, chave, valor=None):
 
 
 def sql_upsert():
-    # a cópia do fork tem o mesmo horário da original: no empate vale a original, em qualquer ordem de leitura. A
-    # cópia só vence a linha que uma versão anterior gravou em nome da própria ramificada
-    primeira = ("excluded.ts < chamadas.ts OR (excluded.ts = chamadas.ts "
-                "AND (:copiada IS NULL OR chamadas.sessao = :copiada))")
+    # a cópia do fork tem o mesmo horário da original. No empate, a sessão só atualiza a linha que já é dela, e a
+    # cópia só devolve à original a linha gravada em nome da ramificada. Fora disso, fica a primeira lida: cópia de
+    # versão antiga do Claude Code não traz a origem, e não pode tomar a chamada da outra
+    primeira = ("excluded.ts < chamadas.ts OR (excluded.ts = chamadas.ts AND chamadas.sessao IS "
+                "CASE WHEN :copiada IS NULL THEN excluded.sessao ELSE :copiada END)")
     mudar = []
     for c in COLS[1:]:
         condicao = primeira if c in DA_PRIMEIRA else "excluded.saida >= chamadas.saida"

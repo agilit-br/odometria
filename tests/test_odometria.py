@@ -1800,6 +1800,7 @@ class Esquecer(Base):
         for n, s, projeto in ((110, "cccccccc-3333", "p"), (120, "dddddddd-4444", "q")):
             self.escrever(f"{projeto}/{s}.jsonl", [resposta(n, uso(), sessao=s, cwd=f"/w/{projeto}"),
                                                    resposta(n + 1, uso(), sessao=s, cwd="/rascunho")])
+        self.escrever("n/sem.jsonl", [resposta(130, uso(), sessao=None, cwd="/w/livre")])  # linha sem sessão
         self.coletar()
         self.esquecer(projeto="p")
         self.assertEqual(self.consulta("SELECT sessao FROM chamadas WHERE cwd='/rascunho'"), [("dddddddd-4444",)])

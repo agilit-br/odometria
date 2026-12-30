@@ -71,7 +71,7 @@ def _do_projeto(db, cfg, nome, pares):
     blocos = set()
     for sessao, cwd in achados:
         # inclui a pasta que uma regra da pessoa entrega à sessão ("area": "@sessao"): outras sessões passam por ela
-        if classes[(sessao, cwd)][2] or not cwd or projeto(None, cwd)[0] == "@temporario":
+        if classes[(sessao, cwd)][2] or not cwd or projeto(object(), cwd)[0] == "@temporario":
             # quem decide o projeto aqui é a sessão, mas só nesta pasta: retomada em outro projeto, ela conta lá
             blocos.add(("par", f"{sessao}|{coletar.chave_pasta(cwd or '')}"))
             continue

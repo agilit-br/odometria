@@ -175,7 +175,8 @@ Uma sessão ramificada (*fork*) copia o histórico da original, e o trecho copia
 original tira esse trecho das duas, e a ramificada perde o título. Esquecer a ramificada tira só o que foi feito
 nela. Limite: a cópia feita por versão antiga do Claude Code não diz de onde veio (a 2.1.311 não diz; a 2.1.332 já
 diz). Nesse caso, o trecho fica no nome da sessão que foi lida primeiro: esquecer essa tira o trecho das duas, e a
-outra perde o título; esquecer a outra deixa o trecho na base.
+outra perde o título; esquecer a outra deixa o trecho na base. Se essa cópia está numa pasta já esquecida, o trecho
+pode sair também da original.
 
 Se a pasta é de um cliente descoberto só pelos arquivos tocados, `--pasta` com ela tira o nome dele das sessões e
 não o descobre mais. As chamadas feitas a partir de outras pastas ficam, com o título da sessão. Um cliente de mesmo
@@ -185,6 +186,7 @@ duas raízes com os dois últimos nomes iguais (`a/x/clientes` e `b/x/clientes`)
 `--voltar` volta a registrar. O apagado só retorna se a transcrição ainda existir.
 
 - `--voltar --pasta CAMINHO` tira o bloqueio de uma pasta. O que outros bloqueios tiraram continua fora.
+  Exceção: se dois bloqueios cobriam a mesma sessão, o que ela fez na pasta temporária pode voltar.
 - `--voltar --sessao ID` tira o de uma sessão, inclusive o de "sessão numa pasta". Exige o id inteiro, que a
   prévia mostra (antes da barra `|`). Anote: depois de apagada, não há onde procurar a sessão.
 - `--voltar --tudo` tira todos.

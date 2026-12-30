@@ -55,7 +55,7 @@ Para apagar uma pasta, sessão ou projeto da base e não registrar mais, use `es
 `--pasta caminho` (ela e as subpastas; passe o caminho inteiro, no Windows como `C:/pasta`), `--sessao` (id, os 8
 primeiros caracteres ou o título exato) ou `--projeto nome` (como aparece no painel).
 
-1. Rode **sem** `--confirmar`. Nada muda: o comando mostra quantas chamadas sairiam, de quais projetos, e o que
+1. Rode **sem** `--confirmar`. Nada é apagado: o comando atualiza a base e mostra quantas chamadas sairiam, de quais projetos, e o que
    deixa de ser registrado.
 2. Mostre a saída à pessoa e diga que apagar não tem volta para o que o Claude Code já limpou do disco.
 3. **Somente com um sim explícito** depois dessa saída, repita com `--confirmar`.
